@@ -23,11 +23,11 @@ export function NetWorthReconciliation({
             amount: reconciliation.income,
           },
           {
-            label: "Investment growth and income",
+            label: "Investment growth",
             amount: reconciliation.investmentGrowth,
           },
           {
-            label: "Employer pension contributions",
+            label: "Additional pension contributions",
             amount: reconciliation.employerContributions,
           },
           {
@@ -45,6 +45,10 @@ export function NetWorthReconciliation({
           {
             label: "Unfunded shortfall",
             amount: reconciliation.unfundedShortfall,
+          },
+          {
+            label: "Unpaid mortgage retained as debt",
+            amount: -reconciliation.unpaidMortgagePayment,
           },
           {
             label: "Closing net worth",

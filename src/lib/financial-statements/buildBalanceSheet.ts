@@ -1,5 +1,6 @@
 import type {
   ProjectionYear,
+  AnnualLedgerBalances,
   RetirementPlan,
 } from "@/types/retirement";
 import type {
@@ -8,19 +9,21 @@ import type {
 } from "@/types/financialStatements";
 
 function buildPosition(
-  year: ProjectionYear,
+  balances: AnnualLedgerBalances,
+  age: number,
+  netWorth: number,
   plan: RetirementPlan,
 ): BalanceSheetPosition {
   const assets = {
-    cash: year.cashValue,
-    isa: year.isaValue,
-    pension: year.pensionValue,
-    gia: year.giaValue,
-    otherAssets: year.otherAssetsValue,
+    cash: balances.cash,
+    isa: balances.isa,
+    pension: balances.pension,
+    gia: balances.gia,
+    otherAssets: balances.otherAssets,
   };
 
   return {
-    age: year.age,
+    age,
     assets: {
       ...assets,
       totalProjectedAssets: Object.values(assets).reduce(
@@ -30,22 +33,27 @@ function buildPosition(
       propertyMemoValue: plan.propertyInformation.estimatedValue,
     },
     liabilities: {
-      mortgage: year.mortgageBalance,
+      mortgage: balances.mortgage,
       otherDebt: null,
-      totalModeledLiabilities: year.mortgageBalance,
+      totalModeledLiabilities: balances.mortgage,
     },
-    netWorth: year.netWorth,
+    netWorth,
   };
 }
 
 export function buildBalanceSheet(
-  openingYear: ProjectionYear,
   closingYear: ProjectionYear,
   plan: RetirementPlan,
 ): BalanceSheet {
   return {
-    opening: buildPosition(openingYear, plan),
-    closing: buildPosition(closingYear, plan),
+    opening: buildPosition(
+      closingYear.openingBalances, closingYear.periodStartAge,
+      closingYear.reconciliation.openingNetWorth, plan,
+    ),
+    closing: buildPosition(
+      closingYear.closingBalances, closingYear.age,
+      closingYear.reconciliation.closingNetWorth, plan,
+    ),
     notes: [
       "Property is shown at its entered value as a memo item only; it is not included in projected assets or net worth and is not grown over time.",
       "Other debt is not represented in the existing retirement projection.",

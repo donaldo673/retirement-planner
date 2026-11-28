@@ -10,11 +10,12 @@ export function createSampleRetirementPlan(): RetirementPlan {
   return {
     personalDetails: {
       retirementAge: 67,
+      partnerRetirementDelayYears: 0,
       lifeExpectancy: 95,
       householdType: "single",
     },
     assets: {
-      gia: { currentValue: 40_000, costBasis: 40_000, monthlyContribution: 100 },
+      gia: { currentValue: 40_000, costBasis: 40_000, monthlyContribution: 0 },
       cash: { currentValue: 25_000 },
       otherAssets: { currentValue: 20_000 },
       mortgage: {
@@ -77,10 +78,10 @@ export function createSampleRetirementPlan(): RetirementPlan {
           },
         },
         assets: {
-          isa: { currentValue: 85_000, monthlyContribution: 500 },
+          isa: { currentValue: 85_000, monthlyContribution: 0 },
           pension: {
             currentValue: 220_000,
-            monthlyContribution: 1_200,
+            monthlyContribution: 0,
             employerContributionPercent: 0,
           },
         },
@@ -197,10 +198,12 @@ export function createSampleRetirementPlan(): RetirementPlan {
     },
     taxSettings: {
       jurisdiction: "england",
+      usePensionTaxFreeCash: true,
+      pensionTaxFreeCashAlreadyTaken: { person1: 0, person2: 0 },
       minimumCashReserve: 10_000,
-      optimiseTaxAutomatically: true,
+      optimiseTaxAutomatically: false,
       accumulationPriority: ["isa", "gia", "pension", "cash"],
-      withdrawalPriority: ["cash", "gia", "isa", "pension"],
+      withdrawalPriority: ["cash", "gia", "pension", "isa"],
       pensionStrategy: "preserve",
     },
     scenario: "expected",

@@ -4,5 +4,8 @@ import type { ProjectionPoint } from "@/types/charts";
 export function transformNetWorthData(
   yearlyResults: readonly ProjectionYear[],
 ): ProjectionPoint[] {
-  return yearlyResults.map(({ age, netWorth }) => ({ age, netWorth }));
+  return yearlyResults.map((year) => ({
+    age: year.age,
+    netWorth: year.reconciliation.closingNetWorth,
+  }));
 }

@@ -1,11 +1,9 @@
 import type {
   Assumptions,
-  PersonKey,
+  AnnualLedgerBalances,
   ProjectionYear,
   RetirementPlan,
-  TaxInputs,
 } from "@/types/retirement";
-import { calculateTaxBandUsage } from "../calculations/uk-tax";
 
 export interface WaterfallDetail {
   label: string;
@@ -57,55 +55,20 @@ const accountColors = {
   other: "#93c5fd",
 };
 
-function getAssets(year: ProjectionYear): number {
-  return (
-    year.cashValue +
-    year.giaValue +
-    year.isaValue +
-    year.pensionValue +
-    year.otherAssetsValue
-  );
-}
-
 function getAssetComponents(
-  year: ProjectionYear,
+  balances: AnnualLedgerBalances,
 ): WaterfallAssetComponent[] {
   return [
-    { label: "Cash reserve", amount: year.cashValue, color: accountColors.cash },
-    { label: "GIA", amount: year.giaValue, color: accountColors.gia },
-    { label: "ISA", amount: year.isaValue, color: accountColors.isa },
-    { label: "Pension", amount: year.pensionValue, color: accountColors.pension },
+    { label: "Cash reserve", amount: balances.cash, color: accountColors.cash },
+    { label: "GIA", amount: balances.gia, color: accountColors.gia },
+    { label: "ISA", amount: balances.isa, color: accountColors.isa },
+    { label: "Pension", amount: balances.pension, color: accountColors.pension },
     {
       label: "Other assets",
-      amount: year.otherAssetsValue,
+      amount: balances.otherAssets,
       color: accountColors.other,
     },
   ];
-}
-
-function createTaxInputs(
-  year: ProjectionYear,
-  plan: RetirementPlan,
-  person: PersonKey,
-): TaxInputs {
-  const income = year.personIncomes[person];
-  const isTaxableInvestor = person === "person1";
-  return {
-    taxYear: year.taxYear,
-    inflationRate: plan.assumptions.inflationRate,
-    jurisdiction: plan.taxSettings.jurisdiction,
-    age: income.age,
-    statePensionAge: plan.people[person].income.statePensionAge,
-    employmentIncomes: [income.salaryIncome, income.secondSalaryIncome],
-    rentalProfit: income.rentalIncome,
-    otherTaxableIncome: income.otherIncomeAmount,
-    pensionIncome: income.pensionDrawdownIncome,
-    statePensionIncome: income.statePensionIncome,
-    savingsInterest: isTaxableInvestor ? Math.max(0, income.interestIncome) : 0,
-    dividendIncome: isTaxableInvestor ? Math.max(0, income.dividendIncome) : 0,
-    capitalGains: isTaxableInvestor ? income.realizedCapitalGains : 0,
-    pensionContributions: year.contributions.byPerson[person].pensionContribution,
-  };
 }
 
 function taxDetails(year: ProjectionYear, plan: RetirementPlan): WaterfallDetail[] {
@@ -127,7 +90,7 @@ function taxDetails(year: ProjectionYear, plan: RetirementPlan): WaterfallDetail
       label: `${person === "person1" ? "Person 1" : "Person 2"} taxable income`,
       value: tax.taxableIncome,
     });
-    const bands = calculateTaxBandUsage(createTaxInputs(year, plan, person));
+    const bands = year.personTaxBands[person];
     for (const band of bands) {
       details.push({
         label: `${person === "person1" ? "Person 1" : "Person 2"} ${band.label} band (${(band.rate * 100).toFixed(0)}%)`,
@@ -149,27 +112,10 @@ function spendingDetails(
   plan: RetirementPlan,
   classification: "essential" | "discretionary",
 ): WaterfallDetail[] {
-  const age = year.periodStartAge;
   const isDiscretionary = classification === "discretionary";
-  const matchingBuckets = plan.spending.buckets.filter(
-    (bucket) =>
-      bucket.classification === classification &&
-      age >= bucket.startAge &&
-      age <= bucket.endAge,
-  );
-  const details: WaterfallDetail[] = matchingBuckets.map((bucket) => {
-    const inflatedAmount =
-      bucket.annualAmount * (1 + bucket.inflationRate) ** (age - bucket.startAge);
-    const adjustedAmount =
-      isDiscretionary && age >= plan.personalDetails.retirementAge
-        ? inflatedAmount *
-          (plan.spending.discretionarySpendingAdjustmentPercent / 100)
-        : inflatedAmount;
-    return {
-      label: bucket.name,
-      value: adjustedAmount,
-    };
-  });
+  const details: WaterfallDetail[] = year.spendingItems
+    .filter((item) => item.classification === classification)
+    .map((item) => ({ label: item.name, value: item.amount }));
 
   if (isDiscretionary) {
     details.unshift({
@@ -184,9 +130,9 @@ function growthAssumptionDetails(
   openingValue: number,
   realReturn: number,
   inflationRate: number,
+  nominalReturn: number,
   growthAmount: number,
 ): WaterfallDetail[] {
-  const nominalReturn = (1 + realReturn) * (1 + inflationRate) - 1;
   return [
     { label: "Opening value", value: openingValue },
     { label: "Real growth assumption", value: `${(realReturn * 100).toFixed(2)}%` },
@@ -245,12 +191,11 @@ function stepDetails(label: string, value: number): WaterfallDetail[] {
 
 export function buildAnnualWaterfalls(
   year: ProjectionYear,
-  openingYear: ProjectionYear,
   plan: RetirementPlan,
   effectiveAssumptions: Assumptions,
 ): AnnualWaterfallData {
-  const openingAssets = getAssets(openingYear);
-  const closingAssets = getAssets(year);
+  const openingAssets = year.reconciliation.openingAssets;
+  const closingAssets = year.reconciliation.closingAssets;
   const wealthSteps: WaterfallStep[] = [];
   let wealthBalance = 0;
   const wealthChange = (
@@ -362,11 +307,11 @@ export function buildAnnualWaterfalls(
   );
   wealthChange(
     "wealth-employer-contributions",
-    "Employer pension contributions",
+    "Additional pension contributions",
     year.contributions.employerPensionContribution,
     "income",
     stepDetails(
-      "Employer contribution",
+      "Additional pension contribution",
       year.contributions.employerPensionContribution,
     ),
   );
@@ -406,9 +351,10 @@ export function buildAnnualWaterfalls(
     year.investmentGrowthBreakdown.giaCapitalGrowth,
     year.investmentGrowthBreakdown.giaCapitalGrowth < 0 ? "expense" : "growth",
     growthAssumptionDetails(
-      openingYear.giaValue,
+      year.openingBalances.gia,
       effectiveAssumptions.giaCapitalGrowthRealYield,
       effectiveAssumptions.inflationRate,
+      year.nominalReturns.gia,
       year.investmentGrowthBreakdown.giaCapitalGrowth,
     ),
   );
@@ -428,9 +374,10 @@ export function buildAnnualWaterfalls(
     year.investmentGrowthBreakdown.isa,
     year.investmentGrowthBreakdown.isa < 0 ? "expense" : "growth",
     growthAssumptionDetails(
-      openingYear.isaValue,
+      year.openingBalances.isa,
       effectiveAssumptions.isaRealReturn,
       effectiveAssumptions.inflationRate,
+      year.nominalReturns.isa,
       year.investmentGrowthBreakdown.isa,
     ),
   );
@@ -440,9 +387,10 @@ export function buildAnnualWaterfalls(
     year.investmentGrowthBreakdown.pension,
     year.investmentGrowthBreakdown.pension < 0 ? "expense" : "growth",
     growthAssumptionDetails(
-      openingYear.pensionValue,
+      year.openingBalances.pension,
       effectiveAssumptions.pensionRealReturn,
       effectiveAssumptions.inflationRate,
+      year.nominalReturns.pension,
       year.investmentGrowthBreakdown.pension,
     ),
   );
@@ -490,7 +438,7 @@ export function buildAnnualWaterfalls(
     -year.mortgageGIARepayment,
     "expense",
     [
-      { label: "Opening mortgage balance", value: openingYear.mortgageBalance },
+      { label: "Opening mortgage balance", value: year.openingBalances.mortgage },
       { label: "GIA repayment", value: year.mortgageGIARepayment },
       { label: "Closing mortgage balance", value: year.mortgageBalance },
     ],
@@ -498,15 +446,14 @@ export function buildAnnualWaterfalls(
   wealthChange(
     "wealth-unfunded-shortfall",
     "Unfunded shortfall",
-    year.unfundedShortfall,
+    year.unfundedShortfall - year.unpaidMortgagePayment,
     "warning",
-    stepDetails("Planned costs not funded by available resources", year.unfundedShortfall),
-    "This is an explicit adjustment for spending or commitments the projection could not fund; it is not an asset or income source.",
+    stepDetails("Costs not funded by available resources, excluding unpaid mortgage", year.unfundedShortfall - year.unpaidMortgagePayment),
+    "Unfunded costs are not an asset or income source; unpaid mortgage payments remain in the mortgage balance.",
   );
 
   const flowSteps: WaterfallStep[] = [];
-  const operatingSurplus =
-    year.netCashflow + year.mortgageOverpayment - year.pensionDrawdownIncome;
+  const operatingSurplus = year.operatingCashflow;
   let flowBalance = addChangeStep(
     flowSteps,
     0,
@@ -515,12 +462,12 @@ export function buildAnnualWaterfalls(
     operatingSurplus,
     operatingSurplus < 0 ? "expense" : "total",
     [
-      { label: "Income excluding pension drawdown", value: year.totalIncome - year.pensionDrawdownIncome },
+      { label: "External income", value: year.externalIncome },
       { label: "Tax", value: -year.tax.totalTax },
       { label: "Spending", value: -year.spending },
-      { label: "Standard mortgage payment", value: -standardMortgagePayment },
+      { label: "Mortgage payments", value: -year.totalMortgagePayments },
     ],
-    "Operating cashflow before account withdrawals, contributions, mortgage overpayments, and reserve allocation.",
+    "Operating cashflow before account withdrawals and contributions.",
   );
   const flowChange = (
     id: string,
@@ -567,7 +514,11 @@ export function buildAnnualWaterfalls(
     "Pension Withdrawals",
     year.withdrawals.pensionWithdrawal,
     "income",
-    stepDetails("Pension drawdown", year.withdrawals.pensionWithdrawal),
+    [
+      { label: "Gross pension drawdown", value: year.withdrawals.pensionWithdrawal },
+      { label: "Taxable pension drawdown", value: year.taxablePensionDrawdown },
+      { label: "Tax-free pension drawdown", value: year.pensionTaxFreeWithdrawals.person1 + year.pensionTaxFreeWithdrawals.person2 },
+    ],
   );
   const cashUsedForAllocations = Math.max(
     0,
@@ -579,29 +530,29 @@ export function buildAnnualWaterfalls(
     cashUsedForAllocations,
     "income",
     [
-      { label: "Opening cash reserve", value: openingYear.cashValue },
+      { label: "Opening cash reserve", value: year.openingBalances.cash },
       { label: "Cash used beyond current-year surplus", value: cashUsedForAllocations },
     ],
     "Includes existing cash used for contributions or overpayments; explicit deficit withdrawals are shown separately.",
   );
   flowChange(
     "flow-employer-contributions",
-    "Employer pension contributions",
+    "Additional pension contributions",
     year.contributions.employerPensionContribution,
     "income",
     stepDetails(
-      "Employer contribution",
+      "Additional pension contribution",
       year.contributions.employerPensionContribution,
     ),
   );
   flowChange(
     "flow-cash-funding",
     "Cash Reserve Funding",
-    -Math.max(0, year.accountNetContributions.cash),
+    -year.accountContributions.cash,
     "expense",
     stepDetails(
       "Surplus retained in cash",
-      Math.max(0, year.accountNetContributions.cash),
+      year.accountContributions.cash,
     ),
   );
   flowChange(
@@ -610,9 +561,8 @@ export function buildAnnualWaterfalls(
     -year.contributions.isaContribution,
     "expense",
     [
-      { label: "Target contribution", value: year.targetIsaContribution },
       { label: "Actual contribution", value: year.contributions.isaContribution },
-      { label: "Funded from cash / income", value: year.contributions.isaContributionFunding.cash },
+      { label: "Funded from surplus", value: year.contributions.isaContributionFunding.cash },
       { label: "Funded from GIA", value: year.contributions.isaContributionFunding.gia },
     ],
   );
@@ -636,35 +586,18 @@ export function buildAnnualWaterfalls(
           year.contributions.employerPensionContribution,
       },
       {
-        label: "Employer contributions",
+        label: "Additional contributions",
         value: year.contributions.employerPensionContribution,
       },
     ],
   );
   flowChange(
-    "flow-mortgage-overpayment",
-    "Mortgage Overpayments",
-    -year.mortgageOverpayment,
-    "expense",
-    [
-      { label: "Overpayment target", value: plan.mortgageConfiguration.annualMortgageOverpaymentTarget },
-      { label: "Actual overpayment", value: year.mortgageOverpayment },
-    ],
-  );
-  flowChange(
-    "flow-mortgage-gia-repayment",
-    "Mortgage repaid from GIA",
-    -year.mortgageGIARepayment,
-    "expense",
-    stepDetails("Mortgage balance paid from GIA", year.mortgageGIARepayment),
-  );
-  flowChange(
     "flow-unfunded-shortfall",
     "Unfunded shortfall (not an asset source)",
-    year.unfundedShortfall,
+    year.unfundedShortfall - year.unpaidMortgagePayment,
     "warning",
-    stepDetails("Costs not covered by available resources", year.unfundedShortfall),
-    "Shown as a separate uncovered requirement so the funding reconciliation closes at zero.",
+    stepDetails("Costs not covered by available resources, excluding unpaid mortgage", year.unfundedShortfall - year.unpaidMortgagePayment),
+    "Unpaid mortgage payments remain in the mortgage balance rather than being treated as paid.",
   );
   addTotalStep(
     flowSteps,
@@ -693,8 +626,8 @@ export function buildAnnualWaterfalls(
     age: year.age,
     openingAssets,
     closingAssets,
-    openingAssetComponents: getAssetComponents(openingYear),
-    closingAssetComponents: getAssetComponents(year),
+    openingAssetComponents: getAssetComponents(year.openingBalances),
+    closingAssetComponents: getAssetComponents(year.closingBalances),
     wealthSteps,
     flowSteps,
     wealthReconciliationDifference,

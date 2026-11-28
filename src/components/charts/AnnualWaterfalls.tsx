@@ -359,13 +359,12 @@ export function AnnualWaterfalls({
       : firstProjectedYear?.age ?? currentAge;
   const selectedIndex = yearlyResults.findIndex((year) => year.age === selectedAge);
   const year = yearlyResults[selectedIndex] ?? yearlyResults[0];
-  const openingYear = yearlyResults[Math.max(0, selectedIndex - 1)] ?? year;
   const data = useMemo(
     () =>
       year
-        ? buildAnnualWaterfalls(year, openingYear ?? year, plan, effectiveAssumptions)
+        ? buildAnnualWaterfalls(year, plan, effectiveAssumptions)
         : null,
-    [effectiveAssumptions, openingYear, plan, year],
+    [effectiveAssumptions, plan, year],
   );
 
   if (!data) {
@@ -448,7 +447,7 @@ export function AnnualWaterfalls({
           title="Wealth Movement"
         />
         <WaterfallChart
-          description="See operating surplus or deficit funded by withdrawals, then allocated to reserve, investment accounts, and mortgage overpayments."
+          description="See operating surplus or deficit funded by withdrawals, then allocated to reserve and investment accounts."
           onSelectStep={(step) => setSelection({ chart: "flow", stepId: step.id })}
           reconciliationDifference={data.flowReconciliationDifference}
           selectedStepId={flowSelectedId}

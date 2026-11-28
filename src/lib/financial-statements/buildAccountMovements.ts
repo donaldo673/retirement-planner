@@ -10,17 +10,13 @@ function movement(
   contributions: number,
   withdrawals: number,
   closingBalance: number,
-  targetContribution?: number,
+  investmentGrowth: number,
   note?: string,
 ): AnnualAccountMovement {
-  const investmentGrowth =
-    closingBalance - openingBalance - (contributions - withdrawals);
-
   return {
     account,
     openingBalance,
     contributions,
-    targetContribution,
     withdrawals,
     investmentGrowth,
     closingBalance,
@@ -30,42 +26,40 @@ function movement(
   };
 }
 
-export function buildAccountMovements(
-  openingYear: ProjectionYear,
-  year: ProjectionYear,
-): AnnualAccountMovement[] {
+export function buildAccountMovements(year: ProjectionYear): AnnualAccountMovement[] {
   return [
     movement(
       "cash",
-      openingYear.cashValue,
-      Math.max(0, year.accountNetContributions.cash),
-      year.withdrawals.cashWithdrawal,
-      year.cashValue,
+      year.openingBalances.cash,
+      year.accountContributions.cash,
+      year.accountWithdrawals.cash,
+      year.closingBalances.cash,
+      year.accountInvestmentIncome.cash,
     ),
     movement(
       "isa",
-      openingYear.isaValue,
-      year.contributions.isaContribution,
-      year.withdrawals.isaWithdrawal,
-      year.isaValue,
-      year.targetIsaContribution,
+      year.openingBalances.isa,
+      year.accountContributions.isa,
+      year.accountWithdrawals.isa,
+      year.closingBalances.isa,
+      year.accountInvestmentIncome.isa,
     ),
     movement(
       "pension",
-      openingYear.pensionValue,
-      year.contributions.pensionContribution,
-      year.withdrawals.pensionWithdrawal,
-      year.pensionValue,
-      undefined,
-      "Pension withdrawals are treated as taxable drawdown by the existing model; tax-free lump sums are not separated.",
+      year.openingBalances.pension,
+      year.accountContributions.pension,
+      year.accountWithdrawals.pension,
+      year.closingBalances.pension,
+      year.accountInvestmentIncome.pension,
+      "Pension withdrawals include both taxable and tax-free amounts.",
     ),
     movement(
       "gia",
-      openingYear.giaValue,
-      year.contributions.giaContribution,
-      year.withdrawals.giaWithdrawal,
-      year.giaValue,
-      undefined,
+      year.openingBalances.gia,
+      year.accountContributions.gia,
+      year.accountWithdrawals.gia,
+      year.closingBalances.gia,
+      year.accountInvestmentIncome.gia,
       "GIA withdrawals are disposal proceeds; any realized gains are recorded separately for tax.",
     ),
     {
@@ -81,32 +75,29 @@ export function buildAccountMovements(
     },
     {
       account: "mortgage",
-      openingBalance: openingYear.mortgageBalance,
+      openingBalance: year.openingBalances.mortgage,
       contributions: null,
       withdrawals: null,
       investmentGrowth: null,
       closingBalance: year.mortgageBalance,
-      netChange: year.mortgageBalance - openingYear.mortgageBalance,
+      netChange: year.mortgageBalance - year.openingBalances.mortgage,
       payment: year.mortgagePayment,
       mortgageGIARepayment: year.mortgageGIARepayment,
-      note: "Mortgage payment is shown separately; principal and interest portions are not exposed.",
+      note: "Mortgage payments include any overpayment; GIA-funded repayment is shown separately.",
     },
   ];
 }
 
-export function buildPensionAnalysis(
-  openingYear: ProjectionYear,
-  year: ProjectionYear,
-): PensionAnalysis {
+export function buildPensionAnalysis(year: ProjectionYear): PensionAnalysis {
   return {
-    openingValue: openingYear.pensionValue,
+    openingValue: year.openingBalances.pension,
     investmentGrowth: year.accountInvestmentIncome.pension,
     contributions: year.contributions.pensionContribution,
     employerContributions: year.contributions.employerPensionContribution,
-    taxableWithdrawals: year.withdrawals.pensionWithdrawal,
-    taxFreeWithdrawals: null,
+    taxableWithdrawals: year.taxablePensionDrawdown,
+    taxFreeWithdrawals: year.pensionTaxFreeWithdrawals.person1 + year.pensionTaxFreeWithdrawals.person2,
     closingValue: year.pensionValue,
     remainingBalance: year.pensionValue,
-    note: "The existing projection does not split pension drawdown into taxable and tax-free portions; the recorded drawdown is treated as taxable pension income.",
+    note: "The tax-free portion assumes eligible phased withdrawals and the standard lump-sum allowance.",
   };
 }

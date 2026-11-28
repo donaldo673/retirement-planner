@@ -6,9 +6,9 @@ export function transformAssetAllocationData(
 ): AssetAllocationPoint[] {
   return yearlyResults.map((year) => ({
     age: year.age,
-    pension: year.pensionValue,
-    isa: year.isaValue,
-    gia: year.giaValue,
-    cash: year.cashValue,
+    pension: year.closingBalances.pension,
+    isa: year.closingBalances.isa,
+    gia: year.closingBalances.gia,
+    cash: year.closingBalances.cash,
   }));
 }

@@ -70,14 +70,6 @@ export function AccountMovements({
                           : "Contributions",
                       amount: item.contributions,
                     },
-                    ...(item.account === "isa"
-                      ? [
-                          {
-                            label: "Target contribution",
-                            amount: item.targetContribution ?? null,
-                          },
-                        ]
-                      : []),
                     {
                       label: "Withdrawals",
                       amount:

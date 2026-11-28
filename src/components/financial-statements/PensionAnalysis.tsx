@@ -23,7 +23,7 @@ export function PensionAnalysis({
             amount: analysis.contributions - analysis.employerContributions,
           },
           {
-            label: "Employer contributions",
+            label: "Additional contributions",
             amount: analysis.employerContributions,
           },
           {
@@ -32,8 +32,7 @@ export function PensionAnalysis({
           },
           {
             label: "Tax-free pension lump sums",
-            amount: analysis.taxFreeWithdrawals,
-            note: "Not separately modeled.",
+            amount: -analysis.taxFreeWithdrawals,
           },
           {
             label: "Closing pension value / remaining balance",

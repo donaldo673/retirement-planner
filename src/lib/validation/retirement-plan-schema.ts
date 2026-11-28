@@ -8,7 +8,7 @@ const nonNegativeRateSchema = z.number().finite().min(0).max(1);
 const accountTypes = ["cash", "gia", "isa", "pension"] as const;
 const spendingClassifications = ["essential", "discretionary"] as const;
 const defaultAccumulationPriority = ["isa", "gia", "pension", "cash"] as const;
-const defaultWithdrawalPriority = ["cash", "gia", "isa", "pension"] as const;
+const defaultWithdrawalPriority = ["cash", "gia", "pension", "isa"] as const;
 
 const defaultMortgageConfiguration = {
   name: "Main residence",
@@ -147,6 +147,7 @@ const retirementPlanObjectSchema = z
   .object({
     personalDetails: z.object({
       retirementAge: ageSchema,
+      partnerRetirementDelayYears: ageSchema.max(120),
       lifeExpectancy: ageSchema,
       householdType: z.enum(["single", "joint"]),
     }),
@@ -191,6 +192,11 @@ const retirementPlanObjectSchema = z
         "wales",
         "northern-ireland",
       ]),
+      usePensionTaxFreeCash: z.boolean(),
+      pensionTaxFreeCashAlreadyTaken: z.object({
+        person1: moneySchema,
+        person2: moneySchema,
+      }),
       minimumCashReserve: moneySchema,
       optimiseTaxAutomatically: z.boolean(),
       accumulationPriority: z
@@ -292,6 +298,12 @@ function addStoredPlanDefaults(value: unknown): unknown {
   }
 
   const plan = value as Record<string, unknown>;
+  const personalDetails =
+    typeof plan.personalDetails === "object" &&
+    plan.personalDetails !== null &&
+    !Array.isArray(plan.personalDetails)
+      ? (plan.personalDetails as Record<string, unknown>)
+      : {};
   const people =
     typeof plan.people === "object" &&
     plan.people !== null &&
@@ -427,6 +439,13 @@ function addStoredPlanDefaults(value: unknown): unknown {
       : {};
   return {
     ...plan,
+    personalDetails: {
+      ...personalDetails,
+      partnerRetirementDelayYears:
+        personalDetails.partnerRetirementDelayYears === undefined
+          ? 0
+          : personalDetails.partnerRetirementDelayYears,
+    },
     people: {
       ...people,
       person1: personPlans[0],
@@ -452,9 +471,17 @@ function addStoredPlanDefaults(value: unknown): unknown {
       plan.propertyInformation ?? defaultPropertyInformation,
     taxSettings: {
       ...taxSettings,
+      usePensionTaxFreeCash:
+        taxSettings.usePensionTaxFreeCash === undefined
+          ? false
+          : taxSettings.usePensionTaxFreeCash,
+      pensionTaxFreeCashAlreadyTaken:
+        taxSettings.pensionTaxFreeCashAlreadyTaken === undefined
+          ? { person1: 0, person2: 0 }
+          : taxSettings.pensionTaxFreeCashAlreadyTaken,
       minimumCashReserve: taxSettings.minimumCashReserve ?? 10_000,
       optimiseTaxAutomatically:
-        taxSettings.optimiseTaxAutomatically ?? true,
+        taxSettings.optimiseTaxAutomatically ?? false,
       accumulationPriority:
         taxSettings.accumulationPriority ?? defaultAccumulationPriority,
       withdrawalPriority:
