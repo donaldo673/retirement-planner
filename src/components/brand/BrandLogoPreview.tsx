@@ -23,8 +23,7 @@ export function BrandLogoPreview() {
           Pendulum Retirement Plan brand
         </h1>
         <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-          The pendulum-shaped P and timeline mark represent balance across life
-          stages and long-term planning.
+          The pendulum and rising arrow represent balance and long-term growth.
         </p>
         <div className="mt-8 grid gap-5 md:grid-cols-2">
           {logoVariants.map((variant) => (
