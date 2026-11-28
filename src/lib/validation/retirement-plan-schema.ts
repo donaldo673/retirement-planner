@@ -147,6 +147,7 @@ const retirementPlanObjectSchema = z
   .object({
     personalDetails: z.object({
       retirementAge: ageSchema,
+      partnerRetirementDelayYears: ageSchema.max(120),
       lifeExpectancy: ageSchema,
       householdType: z.enum(["single", "joint"]),
     }),
@@ -292,6 +293,12 @@ function addStoredPlanDefaults(value: unknown): unknown {
   }
 
   const plan = value as Record<string, unknown>;
+  const personalDetails =
+    typeof plan.personalDetails === "object" &&
+    plan.personalDetails !== null &&
+    !Array.isArray(plan.personalDetails)
+      ? (plan.personalDetails as Record<string, unknown>)
+      : {};
   const people =
     typeof plan.people === "object" &&
     plan.people !== null &&
@@ -427,6 +434,13 @@ function addStoredPlanDefaults(value: unknown): unknown {
       : {};
   return {
     ...plan,
+    personalDetails: {
+      ...personalDetails,
+      partnerRetirementDelayYears:
+        personalDetails.partnerRetirementDelayYears === undefined
+          ? 0
+          : personalDetails.partnerRetirementDelayYears,
+    },
     people: {
       ...people,
       person1: personPlans[0],

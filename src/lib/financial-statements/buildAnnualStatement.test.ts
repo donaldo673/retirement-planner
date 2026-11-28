@@ -48,7 +48,7 @@ test("the current age is presented as a baseline snapshot without annual activit
 
 test("the net worth bridge reconciles an unfunded spending shortfall", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 41,
     lifeExpectancy: 42,
     householdType: "single",

@@ -96,7 +96,7 @@ test("annual waterfalls reconcile wealth and surplus or deficit across the proje
 
 function ledgerTestPlan() {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = { retirementAge: 41, lifeExpectancy: 42, householdType: "single" };
+  plan.personalDetails = { ...plan.personalDetails, retirementAge: 41, lifeExpectancy: 42, householdType: "single" };
   plan.people.person1.income.currentAge = 40;
   plan.people.person1.income.statePensionAge = 120;
   plan.people.person1.income.employment = { currentSalary: 0, annualSalaryGrowthRate: 0 };
@@ -208,7 +208,7 @@ test("unfunded mortgage payments remain liabilities rather than reducing debt", 
 
 test("retirement-age scenarios move linked second-employment start dates", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 65,
     lifeExpectancy: 67,
     householdType: "single",
@@ -263,9 +263,79 @@ test("retirement-age scenarios move linked second-employment start dates", () =>
   assert.equal(laterRetirement.yearlyResults[3].secondSalaryIncome, 10_000);
 });
 
-test("post-retirement adjustment affects discretionary but not essential spending", () => {
+test("partner retirement follows the configured delay on the primary planner's timeline", () => {
   const plan = createSampleRetirementPlan();
   plan.personalDetails = {
+    ...plan.personalDetails,
+    householdType: "joint",
+    retirementAge: 55,
+    lifeExpectancy: 60,
+  };
+  plan.people.person1.income.currentAge = 45;
+  plan.people.person2.income.currentAge = 42;
+  plan.people.person1.income.employment = {
+    currentSalary: 50_000, annualSalaryGrowthRate: 0,
+  };
+  plan.people.person2.income.employment = {
+    currentSalary: 30_000, annualSalaryGrowthRate: 0,
+  };
+  plan.people.person2.income.secondEmployment = {
+    currentSalary: 10_000, annualSalaryGrowthRate: 0,
+    startAge: 42, startAtRetirementAge: true, endAge: 100,
+  };
+
+  const yearStarting = (projection: ReturnType<typeof calculateProjection>, age: number) => {
+    const year = projection.yearlyResults.find((result) => result.periodStartAge === age && result.age !== age);
+    assert.ok(year);
+    return year;
+  };
+
+  const together = calculateProjection(plan);
+  const before = yearStarting(together, 54);
+  assert.equal(before.age, 55);
+  assert.equal(before.personIncomes.person2.salaryIncome, 30_000);
+  const retirement = yearStarting(together, 55);
+  assert.equal(retirement.personIncomes.person1.salaryIncome, 0);
+  assert.equal(retirement.personIncomes.person2.salaryIncome, 0);
+  assert.equal(retirement.personIncomes.person2.secondSalaryIncome, 10_000);
+  assert.equal(retirement.personTaxes.person2.grossIncome, 10_000);
+  assert.equal(retirement.reconciliation.isReconciled, true);
+
+  plan.people.person2.income.currentAge = 50;
+  const olderPartner = calculateProjection(plan);
+  assert.equal(yearStarting(olderPartner, 54).personIncomes.person2.salaryIncome, 30_000);
+  assert.equal(yearStarting(olderPartner, 55).personIncomes.person2.salaryIncome, 0);
+  plan.people.person2.income.currentAge = 42;
+
+  plan.personalDetails.partnerRetirementDelayYears = 2;
+  const delayed = calculateProjection(plan);
+  assert.equal(yearStarting(delayed, 55).personIncomes.person2.salaryIncome, 30_000);
+  assert.equal(yearStarting(delayed, 56).personIncomes.person2.secondSalaryIncome, 0);
+  assert.equal(yearStarting(delayed, 57).personIncomes.person2.salaryIncome, 0);
+  assert.equal(yearStarting(delayed, 57).personIncomes.person2.secondSalaryIncome, 10_000);
+
+  plan.personalDetails.retirementAge = 56;
+  const later = calculateProjection(plan);
+  assert.equal(yearStarting(later, 57).personIncomes.person2.salaryIncome, 30_000);
+  assert.equal(yearStarting(later, 58).personIncomes.person2.salaryIncome, 0);
+
+  plan.people.person2.income.secondEmployment.startAtRetirementAge = false;
+  plan.people.person2.income.secondEmployment.startAge = 51;
+  const fixedStart = calculateProjection(plan);
+  assert.equal(yearStarting(fixedStart, 54).personIncomes.person2.secondSalaryIncome, 10_000);
+});
+
+test("partner retirement delay must be a non-negative whole number", () => {
+  const plan = createSampleRetirementPlan();
+  for (const delay of [-1, 0.5, 121]) {
+    plan.personalDetails.partnerRetirementDelayYears = delay;
+    assert.throws(() => calculateProjection(plan), /Partner retirement delay/);
+  }
+});
+
+test("post-retirement adjustment affects discretionary but not essential spending", () => {
+  const plan = createSampleRetirementPlan();
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 68,
     householdType: "single",
@@ -337,7 +407,7 @@ test("post-retirement adjustment affects discretionary but not essential spendin
 
 test("employment income ends at retirement age while post-retirement income continues", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 65,
     lifeExpectancy: 67,
     householdType: "single",
@@ -389,7 +459,7 @@ test("employment income ends at retirement age while post-retirement income cont
 
 test("projection reports account-level contributions and investment income", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -458,7 +528,7 @@ test("projection reports account-level contributions and investment income", () 
 
 test("employer pension contributions are added on top of salary", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 41,
     lifeExpectancy: 42,
     householdType: "single",
@@ -503,7 +573,7 @@ test("employer pension contributions are added on top of salary", () => {
 
 test("pension strategy preserves or exhausts pension according to the selected policy", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -569,7 +639,7 @@ test("pension strategy preserves or exhausts pension according to the selected p
 
 test("deficits use the configured withdrawal order and report any shortfall", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 68,
     householdType: "single",
@@ -634,7 +704,7 @@ test("deficits use the configured withdrawal order and report any shortfall", ()
 
 test("scheduled mortgage payments reduce the balance before mortgage maturity", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -684,7 +754,7 @@ test("scheduled mortgage payments reduce the balance before mortgage maturity", 
 
 test("mortgage maturity repays available GIA and rolls any remainder", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 68,
     householdType: "single",
@@ -736,7 +806,7 @@ test("mortgage maturity repays available GIA and rolls any remainder", () => {
 
 test("ISA contributions use surplus without selling existing GIA assets", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 41,
     lifeExpectancy: 42,
     householdType: "single",
@@ -803,7 +873,7 @@ test("ISA contributions use surplus without selling existing GIA assets", () => 
 
 test("affordable mortgage overpayments reduce future interest and balance", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 41,
     lifeExpectancy: 42,
     householdType: "single",
@@ -880,7 +950,7 @@ test("scenarios adjust returns without mutating plan assumptions", () => {
 
 test("non-salary income is uprated with inflation from the current age", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -923,7 +993,7 @@ test("non-salary income is uprated with inflation from the current age", () => {
 
 test("final estate below £50,000 is amber; exactly £50,000 is green", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -976,7 +1046,7 @@ test("invalid age ordering is rejected", () => {
 
 test("second / post retirement employment and generated investment income flow through tax", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 41,
     lifeExpectancy: 42,
     householdType: "single",
@@ -1041,7 +1111,7 @@ test("second / post retirement employment and generated investment income flow t
 
 test("pension withdrawals gross up to cover spending after income tax", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -1111,7 +1181,7 @@ test("pension withdrawals gross up to cover spending after income tax", () => {
 
 test("selling GIA investments realizes proportional gains and includes CGT", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -1183,7 +1253,7 @@ test("selling GIA investments realizes proportional gains and includes CGT", () 
 
 test("negative real cash yields are accepted and reduce projected cash", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -1243,7 +1313,7 @@ test("negative real cash yields are accepted and reduce projected cash", () => {
 
 test("joint households calculate tax separately and advance each person's age", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 41,
     lifeExpectancy: 42,
     householdType: "joint",
@@ -1308,7 +1378,7 @@ test("joint households calculate tax separately and advance each person's age", 
 
 test("joint pension withdrawals are allocated proportionally and taxed per person", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 41,
     lifeExpectancy: 42,
     householdType: "joint",
@@ -1380,7 +1450,7 @@ test("joint pension withdrawals are allocated proportionally and taxed per perso
 
 test("surplus fills the ISA before the GIA without adding personal pension contributions", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -1448,7 +1518,7 @@ test("surplus fills the ISA before the GIA without adding personal pension contr
 
 test("cash above reserve is used before GIA while the reserve is kept for last", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 46,
     lifeExpectancy: 47,
     householdType: "single",
@@ -1519,7 +1589,7 @@ test("cash above reserve is used before GIA while the reserve is kept for last",
 
 test("automatic withdrawal selection avoids unnecessary taxable GIA gains", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 46,
     lifeExpectancy: 47,
     householdType: "single",

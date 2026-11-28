@@ -14,6 +14,7 @@ export type PersonKey = "person1" | "person2";
 
 export interface PersonalDetails {
   retirementAge: number;
+  partnerRetirementDelayYears: number;
   lifeExpectancy: number;
   householdType: HouseholdType;
 }

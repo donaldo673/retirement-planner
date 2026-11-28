@@ -212,7 +212,7 @@ export function RetirementPlanForm({
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <NumberField
             error={errors.personalDetails?.retirementAge?.message}
-            label="Retirement age"
+            label={householdType === "joint" ? "Your retirement age" : "Retirement age"}
             max={120}
             min={0}
             name="personalDetails.retirementAge"
@@ -256,7 +256,25 @@ export function RetirementPlanForm({
               suffix="years"
             />
           ))}
+          {householdType === "joint" && (
+            <NumberField
+              description="Enter 0 to retire in the same year."
+              error={errors.personalDetails?.partnerRetirementDelayYears?.message}
+              label="Partner retires years after you"
+              max={120}
+              min={0}
+              name="personalDetails.partnerRetirementDelayYears"
+              step={1}
+              suffix="years"
+            />
+          )}
         </div>
+        {householdType === "joint" && (
+          <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
+            Results ages refer to you; each row covers the year ending at the
+            displayed age.
+          </p>
+        )}
       </FormSection>
 
       <FormSection

@@ -10,6 +10,7 @@ export function createSampleRetirementPlan(): RetirementPlan {
   return {
     personalDetails: {
       retirementAge: 67,
+      partnerRetirementDelayYears: 0,
       lifeExpectancy: 95,
       householdType: "single",
     },

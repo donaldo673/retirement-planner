@@ -17,6 +17,11 @@ test("legacy saved plans receive mortgage and property defaults", () => {
     ),
   );
   legacyPlan.taxSettings = { jurisdiction: "england" };
+  legacyPlan.personalDetails = Object.fromEntries(
+    Object.entries(legacyPlan.personalDetails).filter(
+      ([key]) => key !== "partnerRetirementDelayYears",
+    ),
+  );
   legacyPlan.withdrawalOrder = legacyWithdrawalOrder;
   legacyPlan.people.person1.income.secondEmployment = {
     ...legacyPlan.people.person1.income.secondEmployment,
@@ -41,6 +46,7 @@ test("legacy saved plans receive mortgage and property defaults", () => {
   });
 
   assert.equal(parsed.plan.mortgageConfiguration.name, "Main residence");
+  assert.equal(parsed.plan.personalDetails.partnerRetirementDelayYears, 0);
   assert.equal(parsed.plan.mortgageConfiguration.repaymentType, "repayment");
   assert.equal(parsed.plan.propertyInformation.estimatedValue, 300_000);
   assert.equal(parsed.plan.taxSettings.minimumCashReserve, 10_000);
@@ -76,6 +82,23 @@ test("legacy saved plans receive mortgage and property defaults", () => {
     parsed.plan.taxSettings.withdrawalPriority,
     legacyWithdrawalOrder,
   );
+});
+
+test("saved partner retirement delay is preserved and invalid values are rejected", () => {
+  const plan = createSampleRetirementPlan();
+  plan.personalDetails.partnerRetirementDelayYears = 3;
+  const saved = { version: 1, savedAt: new Date().toISOString(), plan };
+  assert.equal(savedPlanSchema.parse(saved).plan.personalDetails.partnerRetirementDelayYears, 3);
+  for (const delay of [-1, 1.5, 121, null]) {
+    const invalid = {
+      ...saved,
+      plan: {
+        ...plan,
+        personalDetails: { ...plan.personalDetails, partnerRetirementDelayYears: delay },
+      },
+    };
+    assert.equal(savedPlanSchema.safeParse(invalid).success, false);
+  }
 });
 
 test("future mortgage rate respects remortgage and rate method selections", () => {

@@ -1,5 +1,14 @@
 # Planning input defaults
 
+## Retirement timing
+
+The retirement age is the primary planner's age. A joint plan also specifies
+how many whole years later the partner retires; the default is zero, meaning
+both retire in the same year. Older saved plans without this setting also
+default to zero. Each person's primary employment stops at their retirement,
+and employment linked to retirement starts then. Results ages are the primary
+planner's ages at the end of each annual period.
+
 ## Start ages
 
 New plans start every user-entered start age at the relevant person's current

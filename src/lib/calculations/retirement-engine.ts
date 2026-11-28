@@ -96,6 +96,10 @@ export function validateRetirementPlan(plan: RetirementPlan): void {
   const currentAge = people.person1.income.currentAge;
 
   assertAge("Retirement age", personalDetails.retirementAge);
+  assertAge("Partner retirement delay", personalDetails.partnerRetirementDelayYears);
+  if (personalDetails.partnerRetirementDelayYears > 120) {
+    throw new RangeError("Partner retirement delay must not exceed 120 years.");
+  }
   assertAge("Life expectancy", personalDetails.lifeExpectancy);
   assertFiniteNonNegative(
     "Post-retirement discretionary spending adjustment",
@@ -342,15 +346,19 @@ function calculatePersonAnnualIncome(
 ): AnnualIncome {
   const { income } = plan.people[personKey];
   const age = income.currentAge + yearsFromToday;
+  const retirementYear =
+    plan.personalDetails.retirementAge -
+    plan.people.person1.income.currentAge +
+    (personKey === "person2" ? plan.personalDetails.partnerRetirementDelayYears : 0);
   const inflationFactor =
     (1 + plan.assumptions.inflationRate) ** yearsFromToday;
   const salary =
-    age < plan.personalDetails.retirementAge
+    yearsFromToday < retirementYear
       ? income.employment.currentSalary *
         (1 + income.employment.annualSalaryGrowthRate) ** yearsFromToday
       : 0;
   const secondEmploymentStartAge = income.secondEmployment.startAtRetirementAge
-    ? plan.personalDetails.retirementAge
+    ? income.currentAge + retirementYear
     : income.secondEmployment.startAge;
   const secondSalary =
     age >= secondEmploymentStartAge &&
