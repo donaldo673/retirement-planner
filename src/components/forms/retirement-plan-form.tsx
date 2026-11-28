@@ -315,6 +315,13 @@ export function RetirementPlanForm({
                           name={`people.${personKey}.assets.pension.currentValue`}
                           prefix="£"
                         />
+                        <NumberField
+                          error={errors.taxSettings?.pensionTaxFreeCashAlreadyTaken?.[personKey]?.message}
+                          label="Pension tax-free allowance already used"
+                          name={`taxSettings.pensionTaxFreeCashAlreadyTaken.${personKey}`}
+                          prefix="£"
+                          description="Tax-free lump sums already counted against the standard £268,275 allowance."
+                        />
                         <PercentageField
                           label="Pension contribution"
                           name={`people.${personKey}.assets.pension.employerContributionPercent`}
@@ -813,6 +820,26 @@ export function RetirementPlanForm({
             </label>
           </div>
 
+          <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+            <input
+              className="size-4 accent-teal-700"
+              type="checkbox"
+              {...register("taxSettings.usePensionTaxFreeCash")}
+            />
+            <span>
+              <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100">
+                Use pension tax-free cash
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-slate-400">
+                For the household, model up to 25% of each pension withdrawal as
+                tax-free, subject to each person&apos;s remaining standard lump-sum allowance.
+                This assumes eligible withdrawals; access ages and already-crystallised
+                balances are not modelled. Turn it off if withdrawals are not eligible.
+                Existing saved plans default to off.
+              </span>
+            </span>
+          </label>
+
           <div className="max-w-xl">
             <label
               className="form-label"
@@ -830,9 +857,9 @@ export function RetirementPlanForm({
               <option value="exhaust-first">Prioritise pension (tax-aware)</option>
             </select>
             <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-              Pension withdrawals are taxable in this model. Future pension
-              rules may change, so the selected strategy is a planning
-              assumption, not a guarantee.
+              Taxable pension withdrawals are subject to income tax, not
+              National Insurance. Pension rules may change, so this is a
+              planning assumption, not a guarantee.
             </p>
           </div>
 

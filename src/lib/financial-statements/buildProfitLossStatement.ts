@@ -16,7 +16,7 @@ function incomeTaxSources(year: ProjectionYear): StatementLineItem[] {
     },
     { label: "Rental income", amount: year.rentalIncome },
     { label: "State Pension", amount: year.statePensionIncome },
-    { label: "Private pension drawdown", amount: year.pensionDrawdownIncome },
+    { label: "Taxable private pension drawdown", amount: year.taxablePensionDrawdown },
     {
       label: "Interest income",
       amount: year.interestIncome,
@@ -49,6 +49,8 @@ export function buildProfitLossStatement(
           );
   const taxFreeCash = year.withdrawals.cashWithdrawal;
   const taxFreeIsa = year.withdrawals.isaWithdrawal;
+  const taxFreePension = year.pensionTaxFreeWithdrawals.person1 +
+    year.pensionTaxFreeWithdrawals.person2;
   const incomeTaxSourcesBreakdown = incomeTaxSources(year);
 
   return {
@@ -61,7 +63,7 @@ export function buildProfitLossStatement(
       secondEmploymentIncome: year.secondSalaryIncome,
       rentalIncome: year.rentalIncome,
       statePensionIncome: year.statePensionIncome,
-      pensionDrawdown: year.pensionDrawdownIncome,
+      pensionDrawdown: year.taxablePensionDrawdown,
       interestIncome: year.interestIncome,
       dividendIncome: year.dividendIncome,
       otherTaxableIncome: year.otherIncome,
@@ -76,10 +78,10 @@ export function buildProfitLossStatement(
     taxFreeWithdrawals: {
       cash: taxFreeCash,
       isa: taxFreeIsa,
-      total: taxFreeCash + taxFreeIsa,
+      pension: taxFreePension,
+      total: taxFreeCash + taxFreeIsa + taxFreePension,
       giaDisposalProceeds: year.withdrawals.giaWithdrawal,
       unsupportedSources: [
-        "Tax-free pension lump sums",
         "Premium Bond winnings",
         "Other tax-free income",
       ],
@@ -111,7 +113,7 @@ export function buildProfitLossStatement(
     notes: [
       "Individual spending categories are shown in the annual waterfall.",
       "Dividend tax is included in income tax by the existing tax model and is not reported separately.",
-      "The model does not separately identify bonus, defined benefit pension, annuity, or tax-free pension lump-sum income.",
+      "The model does not separately identify bonus, defined benefit pension, or annuity income.",
       "Cash and ISA withdrawals are capital withdrawals, not additional taxable income. GIA disposal proceeds are shown separately; realized gains are reported in the tax calculation.",
     ],
   };

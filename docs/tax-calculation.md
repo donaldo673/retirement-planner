@@ -18,9 +18,15 @@ onward.
 - Joint households are modeled as two independent taxpayers with separate
   personal allowances, income-tax bands, and National Insurance calculations.
   Each person has their own ISA and pension balances and contributions.
-- State Pension, taxable rental profit, other taxable income, and gross private
-  pension withdrawals are included in taxable income. Pension withdrawals are
-  treated as fully taxable; tax-free lump sums and UFPLS are not modeled.
+- State Pension, taxable rental profit, other taxable income, and the taxable
+  portion of private pension withdrawals are included in taxable income.
+  Pension withdrawals do not attract employee National Insurance. When the
+  household tax-free cash setting is enabled, the model assumes eligible phased
+  withdrawals: up to 25% of each withdrawal is tax-free, limited by each
+  person's remaining standard £268,275 lump-sum allowance. Enter tax-free cash
+  already counted against that allowance. When disabled,
+  withdrawals are fully taxable. New plans enable the setting; saved plans
+  without it retain their previous fully taxable behaviour.
 - The pension percentage is an additional contribution on top of salary, not
   deducted from take-home pay. Each person's contribution is capped at the
   £60,000 annual allowance, tapered when threshold income exceeds £200,000 and
@@ -76,8 +82,8 @@ Every projection row, including the opening snapshot, is an
 growth, income, tax, spending, mortgage payments, account withdrawals and
 contributions, and reconciliation differences. Investment interest and
 dividends are cashflow income; they are not also counted as retained account
-growth. Pension drawdown is a withdrawal for cashflow purposes, although it is
-also taxable pension income.
+growth. Pension drawdown is a withdrawal for cashflow purposes, although its
+taxable portion is also pension income for the tax calculation.
 
 The ledger checks each account as opening balance plus retained growth plus
 contributions minus withdrawals. For the household cashflow, external income,
@@ -98,8 +104,12 @@ optimisation across every future tax year. The pension allowance is based only
 on the modeled income and contributions. It does not account for pension
 carry-forward, pension savings outside this plan, defined-benefit pension
 inputs, salary-sacrifice adjustments, or the money purchase annual allowance
-after flexible access. It also does not model employer National Insurance,
-tax-free pension cash, marriage or other personal allowances,
+after flexible access. It does not model already-crystallised pension balances,
+protected or enhanced lump-sum allowances, small-pot exemptions, pension
+access-age restrictions, or different tax-free settings for each person.
+The tax-free setting assumes all projected withdrawals are eligible for phased
+tax-free cash; disable it for withdrawals without that entitlement. It also
+does not model employer National Insurance, marriage or other personal allowances,
 property/trading allowances, foreign income, capital-loss carryforwards, or
 share-identification rules for CGT (including same-day and 30-day matching).
 Investment income is generated from annual real yields, rather than individual
@@ -121,4 +131,5 @@ current HMRC guidance when tax rules change:
 - [Capital Gains Tax rates](https://www.gov.uk/capital-gains-tax/rates) and
   [allowances](https://www.gov.uk/capital-gains-tax/allowances)
 - [Pension schemes rates and annual allowance](https://www.gov.uk/government/publications/rates-and-allowances-pension-schemes/pension-schemes-rates)
+- [Tax-free pension lump sums](https://www.gov.uk/tax-on-pension/tax-free)
 - [Autumn Budget 2024: personal tax thresholds](https://www.gov.uk/government/publications/autumn-budget-2024/autumn-budget-2024-html)

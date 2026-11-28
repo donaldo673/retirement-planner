@@ -3,6 +3,7 @@ import test from "node:test";
 import { createSampleRetirementPlan } from "../../data/sample-plan";
 import { calculateProjection } from "./retirement-engine";
 import { buildAnnualWaterfalls } from "../charts/buildAnnualWaterfalls";
+import { buildAnnualStatement } from "../financial-statements/buildAnnualStatement";
 
 test("projection includes an opening snapshot and all ages through life expectancy", () => {
   const plan = createSampleRetirementPlan();
@@ -135,7 +136,8 @@ test("withdrawals use pension basic-rate headroom before ISA, then pension and c
     annualAmount: 75_000, inflationRate: 0, startAge: 40, endAge: 40,
   }];
   const year = calculateProjection(plan).yearlyResults[1];
-  assert.ok(Math.abs(year.withdrawals.pensionWithdrawal - 10_270) < 0.01);
+  assert.ok(Math.abs(year.withdrawals.pensionWithdrawal - 10_270 / 0.75) < 0.01);
+  assert.ok(Math.abs(year.taxablePensionDrawdown - 10_270) < 0.01);
   assert.ok(year.withdrawals.isaWithdrawal > 0);
   assert.equal(year.reconciliation.isReconciled, true);
 
@@ -149,6 +151,74 @@ test("withdrawals use pension basic-rate headroom before ISA, then pension and c
   assert.equal(exhausted.withdrawals.cashWithdrawal, 10_000);
   assert.ok(exhausted.unfundedShortfall > 0);
   assert.equal(exhausted.reconciliation.isReconciled, true);
+});
+
+test("pension drawdown uses higher and additional rates while preserving ledger reconciliation", () => {
+  const plan = ledgerTestPlan();
+  plan.people.person1.assets.pension.currentValue = 400_000;
+  plan.spending.buckets = [{
+    id: "spending", name: "Spending", classification: "essential",
+    annualAmount: 150_000, inflationRate: 0, startAge: 40, endAge: 40,
+  }];
+  const projection = calculateProjection(plan);
+  const year = projection.yearlyResults[1];
+  const taxable = year.taxablePensionDrawdown;
+  assert.ok(taxable > 125_140);
+  const expectedTax = 37_700 * 0.2 + (125_140 - 37_700) * 0.4 +
+    (taxable - 125_140) * 0.45;
+  assert.ok(Math.abs(year.tax.incomeTax - expectedTax) < 0.01);
+  assert.equal(year.tax.nationalInsurance, 0);
+  assert.ok(Math.abs(year.pensionTaxFreeWithdrawals.person1 - year.pensionDrawdownIncome / 4) < 0.01);
+  assert.equal(year.unfundedShortfall, 0);
+  assert.equal(year.reconciliation.isReconciled, true);
+
+  const statement = buildAnnualStatement(projection, plan, year.age);
+  assert.equal(statement.pensionAnalysis.taxableWithdrawals, taxable);
+  assert.equal(statement.pensionAnalysis.taxFreeWithdrawals, year.pensionTaxFreeWithdrawals.person1);
+  assert.equal(statement.profitLoss.income.pensionDrawdown, taxable);
+  assert.equal(statement.profitLoss.taxFreeWithdrawals.pension, year.pensionTaxFreeWithdrawals.person1);
+  assert.ok(Math.abs(statement.cashflowWaterfall.closingDifference) < 0.01);
+});
+
+test("pension tax-free allowance accounts for previous cash and is exhausted across years", () => {
+  const plan = ledgerTestPlan();
+  plan.people.person1.assets.pension.currentValue = 30_000;
+  plan.taxSettings.pensionTaxFreeCashAlreadyTaken.person1 = 267_275;
+  plan.taxSettings.optimiseTaxAutomatically = true;
+  plan.spending.buckets = [{
+    id: "spending", name: "Spending", classification: "essential",
+    annualAmount: 10_000, inflationRate: 0, startAge: 40, endAge: 41,
+  }];
+  const years = calculateProjection(plan).yearlyResults;
+  assert.equal(years[0].remainingPensionTaxFreeAllowance.person1, 1_000);
+  assert.equal(years[1].pensionTaxFreeWithdrawals.person1, 1_000);
+  assert.equal(years[1].remainingPensionTaxFreeAllowance.person1, 0);
+  assert.equal(years[2].pensionTaxFreeWithdrawals.person1, 0);
+  assert.equal(years[2].taxablePensionDrawdown, years[2].pensionDrawdownIncome);
+  assert.equal(years[2].reconciliation.isReconciled, true);
+});
+
+test("joint pension tax-free allowances are tracked separately", () => {
+  const plan = ledgerTestPlan();
+  plan.personalDetails.householdType = "joint";
+  plan.people.person1.assets.pension.currentValue = 20_000;
+  plan.people.person2.assets.pension.currentValue = 20_000;
+  plan.people.person2.income.employment.currentSalary = 0;
+  plan.people.person2.income.secondEmployment.currentSalary = 0;
+  plan.people.person2.income.otherIncome = { rentalIncome: 0, otherIncome: 0 };
+  plan.people.person2.income.statePension.annualAmount = 0;
+  plan.people.person2.assets.pension.employerContributionPercent = 0;
+  plan.taxSettings.pensionTaxFreeCashAlreadyTaken = { person1: 267_275, person2: 266_275 };
+  plan.spending.buckets = [{
+    id: "spending", name: "Spending", classification: "essential",
+    annualAmount: 20_000, inflationRate: 0, startAge: 40, endAge: 40,
+  }];
+  const year = calculateProjection(plan).yearlyResults[1];
+  assert.equal(year.pensionTaxFreeWithdrawals.person1, 1_000);
+  assert.equal(year.pensionTaxFreeWithdrawals.person2, 2_000);
+  assert.equal(year.remainingPensionTaxFreeAllowance.person1, 0);
+  assert.equal(year.remainingPensionTaxFreeAllowance.person2, 0);
+  assert.equal(year.reconciliation.isReconciled, true);
 });
 
 test("pension percentage contributions respect the standard and tapered annual allowances", () => {
@@ -1269,10 +1339,17 @@ test("pension withdrawals gross up to cover spending after income tax", () => {
 
   const year = calculateProjection(plan).yearlyResults[1];
 
-  assert.ok(Math.abs(year.pensionDrawdownIncome - 21_857.5) < 0.01);
-  assert.ok(Math.abs(year.tax.incomeTax - 1_857.5) < 0.01);
+  assert.ok(Math.abs(year.pensionDrawdownIncome - 20_571.77) < 0.01);
+  assert.ok(Math.abs(year.tax.incomeTax - 571.77) < 0.01);
+  assert.ok(Math.abs(year.pensionTaxFreeWithdrawals.person1 - year.pensionDrawdownIncome * 0.25) < 0.01);
   assert.ok(Math.abs(year.netCashflow + year.withdrawals.pensionWithdrawal) < 0.01);
   assert.equal(year.unfundedShortfall, 0);
+
+  plan.taxSettings.usePensionTaxFreeCash = false;
+  const fullyTaxable = calculateProjection(plan).yearlyResults[1];
+  assert.ok(Math.abs(fullyTaxable.pensionDrawdownIncome - 21_857.5) < 0.01);
+  assert.ok(Math.abs(fullyTaxable.tax.incomeTax - 1_857.5) < 0.01);
+  assert.equal(fullyTaxable.pensionTaxFreeWithdrawals.person1, 0);
 });
 
 test("selling GIA investments realizes proportional gains and includes CGT", () => {

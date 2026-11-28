@@ -54,7 +54,7 @@ export function ProfitLossStatement({
               emphasis: "subtotal",
             },
             {
-              label: "Private pension drawdown",
+              label: "Taxable private pension drawdown",
               amount: statement.income.pensionDrawdown,
               note: "A withdrawal, not external cashflow income; included in taxable income.",
             },
@@ -80,6 +80,7 @@ export function ProfitLossStatement({
           lines={[
             { label: "Cash savings withdrawals", amount: statement.taxFreeWithdrawals.cash },
             { label: "ISA withdrawals", amount: statement.taxFreeWithdrawals.isa },
+            { label: "Tax-free pension withdrawals", amount: statement.taxFreeWithdrawals.pension },
             {
               label: "Total tax-free withdrawals",
               amount: statement.taxFreeWithdrawals.total,

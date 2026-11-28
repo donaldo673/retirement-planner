@@ -23,6 +23,7 @@ import {
   calculateTaxBandUsage,
   calculateMarginalEmploymentTaxRates,
   CURRENT_UK_TAX_YEAR,
+  STANDARD_PENSION_LUMP_SUM_ALLOWANCE,
   higherRateThreshold,
   pensionAnnualAllowance,
 } from "./uk-tax";
@@ -101,6 +102,15 @@ export function validateRetirementPlan(plan: RetirementPlan): void {
     throw new RangeError("Partner retirement delay must not exceed 120 years.");
   }
   assertAge("Life expectancy", personalDetails.lifeExpectancy);
+  if (typeof taxSettings.usePensionTaxFreeCash !== "boolean") {
+    throw new RangeError("Choose whether pension tax-free cash is enabled.");
+  }
+  for (const person of ["person1", "person2"] as const) {
+    assertFiniteNonNegative(
+      `${person} pension tax-free cash already taken`,
+      taxSettings.pensionTaxFreeCashAlreadyTaken[person],
+    );
+  }
   assertFiniteNonNegative(
     "Post-retirement discretionary spending adjustment",
     spending.discretionarySpendingAdjustmentPercent,
@@ -407,6 +417,7 @@ function calculateEmployerPensionContributions(
   annualIncome: Record<PersonKey, AnnualIncome>,
   investmentIncome: InvestmentIncome,
   withdrawals: WithdrawalBreakdown,
+  remainingTaxFreeAllowance: Record<PersonKey, number>,
 ): Record<PersonKey, number> {
   const contributionFor = (person: PersonKey): number => {
     const income = annualIncome[person];
@@ -415,7 +426,8 @@ function calculateEmployerPensionContributions(
       plan.people[person].assets.pension.employerContributionPercent;
     const thresholdIncome =
       income.salary + income.secondSalary + income.rental + income.other +
-      income.statePension + withdrawals.byPerson[person].pensionWithdrawal +
+      income.statePension + withdrawals.byPerson[person].pensionWithdrawal -
+      taxFreePensionWithdrawal(plan, person, withdrawals, remainingTaxFreeAllowance) +
       (person === "person1"
         ? Math.max(0, investmentIncome.interest) +
           Math.max(0, investmentIncome.dividends)
@@ -620,6 +632,7 @@ function createSnapshot(
   mortgageBalance: number,
   personAges: Record<PersonKey, number>,
   assumptions: Assumptions,
+  remainingTaxFreeAllowance: Record<PersonKey, number>,
   values: Partial<ProjectionYear> = {},
 ): ProjectionYear {
   const accountBalances = ledgerBalances(balances, otherAssetsValue, mortgageBalance);
@@ -667,6 +680,9 @@ function createSnapshot(
     interestIncome: 0,
     dividendIncome: 0,
     pensionDrawdownIncome: 0,
+    taxablePensionDrawdown: 0,
+    pensionTaxFreeWithdrawals: { person1: 0, person2: 0 },
+    remainingPensionTaxFreeAllowance: { ...remainingTaxFreeAllowance },
     realizedCapitalGains: 0,
     totalIncome: 0,
     tax: createZeroTaxResult(),
@@ -1007,6 +1023,17 @@ function withdrawFromSource(
   };
 }
 
+function taxFreePensionWithdrawal(
+  plan: RetirementPlan,
+  person: PersonKey,
+  withdrawals: WithdrawalBreakdown,
+  remainingAllowance: Record<PersonKey, number>,
+): number {
+  return plan.taxSettings.usePensionTaxFreeCash
+    ? Math.min(withdrawals.byPerson[person].pensionWithdrawal * 0.25, remainingAllowance[person])
+    : 0;
+}
+
 function createTaxInputs(
   plan: RetirementPlan,
   taxYear: number,
@@ -1015,6 +1042,7 @@ function createTaxInputs(
   investmentIncome: InvestmentIncome,
   withdrawals: WithdrawalBreakdown,
   realizedCapitalGains: number,
+  remainingTaxFreeAllowance: Record<PersonKey, number>,
   pensionContributions: Record<PersonKey, number>,
 ): TaxInputs {
   const personIncome = annualIncome[personKey];
@@ -1028,7 +1056,8 @@ function createTaxInputs(
     employmentIncomes: [personIncome.salary, personIncome.secondSalary],
     rentalProfit: personIncome.rental,
     otherTaxableIncome: personIncome.other,
-    pensionIncome: withdrawals.byPerson[personKey].pensionWithdrawal,
+    pensionIncome: withdrawals.byPerson[personKey].pensionWithdrawal -
+      taxFreePensionWithdrawal(plan, personKey, withdrawals, remainingTaxFreeAllowance),
     statePensionIncome: personIncome.statePension,
     savingsInterest: taxableInvestments
       ? Math.max(0, investmentIncome.interest)
@@ -1048,6 +1077,7 @@ function calculatePersonTaxes(
   investmentIncome: InvestmentIncome,
   withdrawals: WithdrawalBreakdown,
   realizedCapitalGains: number,
+  remainingTaxFreeAllowance: Record<PersonKey, number>,
   pensionContributions: Record<PersonKey, number> = {
     person1: 0,
     person2: 0,
@@ -1062,6 +1092,7 @@ function calculatePersonTaxes(
       investmentIncome,
       withdrawals,
       realizedCapitalGains,
+      remainingTaxFreeAllowance,
       pensionContributions,
     ),
   );
@@ -1076,6 +1107,7 @@ function calculatePersonTaxes(
             investmentIncome,
             withdrawals,
             realizedCapitalGains,
+            remainingTaxFreeAllowance,
             pensionContributions,
           ),
         )
@@ -1166,6 +1198,7 @@ function evaluateWithdrawals(
   requestedAmount: number,
   initialRealizedCapitalGains: number,
   pensionStrategy: RetirementPlan["taxSettings"]["pensionStrategy"],
+  remainingTaxFreeAllowance: Record<PersonKey, number>,
 ): WithdrawalEvaluation {
   const balances = cloneAccountBalances(balancesBeforeWithdrawals);
   const withdrawals = createZeroWithdrawals();
@@ -1239,9 +1272,13 @@ function evaluateWithdrawals(
               ? Math.max(0, investmentIncome.interest) +
                 Math.max(0, investmentIncome.dividends)
               : 0);
+          const taxableHeadroom = Math.max(0, threshold - taxableIncome);
+          const availableTaxFree = plan.taxSettings.usePensionTaxFreeCash
+            ? remainingTaxFreeAllowance[person]
+            : 0;
           headroom[person] = Math.min(
             balances.pension[person],
-            Math.max(0, threshold - taxableIncome),
+            taxableHeadroom + Math.min(availableTaxFree, taxableHeadroom / 3),
           );
         }
         for (let pass = 0; pass < 2 && remaining > MONEY_EPSILON; pass += 1) {
@@ -1302,6 +1339,7 @@ function evaluateWithdrawals(
     investmentIncome,
     withdrawals,
     realizedCapitalGains,
+    remainingTaxFreeAllowance,
   );
   const tax = combineTaxes(personTaxes);
   const recurringIncome =
@@ -1366,6 +1404,7 @@ function simulateYear(
   periodStartAge: number,
   openingBalances: AccountBalances,
   openingMortgageBalance: number,
+  remainingTaxFreeAllowance: Record<PersonKey, number>,
 ): ProjectionYear {
   // Returns apply to opening balances; scheduled contributions are added at year-end.
   const growthResult = calculateInvestmentGrowth(openingBalances, assumptions);
@@ -1429,6 +1468,7 @@ function simulateYear(
     growthResult.income,
     zeroWithdrawals,
     mortgageGIAGain,
+    remainingTaxFreeAllowance,
   );
   const baseTax = combineTaxes(personTaxes);
   const spendingAndMortgage = spending + mortgageYear.payment;
@@ -1492,6 +1532,7 @@ function simulateYear(
         high,
         realizedCapitalGains,
         plan.taxSettings.pensionStrategy,
+        remainingTaxFreeAllowance,
       );
 
       if (evaluation.netFunds >= requiredNetFunds) {
@@ -1508,6 +1549,7 @@ function simulateYear(
             midpoint,
             realizedCapitalGains,
             plan.taxSettings.pensionStrategy,
+            remainingTaxFreeAllowance,
           );
           if (midpointEvaluation.netFunds >= requiredNetFunds) {
             high = midpoint;
@@ -1527,6 +1569,7 @@ function simulateYear(
           high,
           realizedCapitalGains,
           plan.taxSettings.pensionStrategy,
+          remainingTaxFreeAllowance,
         );
         if (evaluation.netFunds < requiredNetFunds - MONEY_EPSILON) {
           high += 0.01;
@@ -1540,6 +1583,7 @@ function simulateYear(
             high,
             realizedCapitalGains,
             plan.taxSettings.pensionStrategy,
+            remainingTaxFreeAllowance,
           );
         }
       }
@@ -1626,6 +1670,7 @@ function simulateYear(
       const gains = realizedCapitalGains + disposal.realizedCapitalGain;
       const candidateTaxes = calculatePersonTaxes(
         plan, taxYear, annualIncome, growthResult.income, candidateWithdrawals, gains,
+        remainingTaxFreeAllowance,
       );
       const candidateTax = combineTaxes(candidateTaxes);
       return {
@@ -1681,8 +1726,16 @@ function simulateYear(
     }
   }
 
+  const pensionTaxFreeWithdrawals: Record<PersonKey, number> = {
+    person1: taxFreePensionWithdrawal(plan, "person1", withdrawals, remainingTaxFreeAllowance),
+    person2: taxFreePensionWithdrawal(plan, "person2", withdrawals, remainingTaxFreeAllowance),
+  };
+  const closingTaxFreeAllowance: Record<PersonKey, number> = {
+    person1: remainingTaxFreeAllowance.person1 - pensionTaxFreeWithdrawals.person1,
+    person2: remainingTaxFreeAllowance.person2 - pensionTaxFreeWithdrawals.person2,
+  };
   const finalPensionContributions = calculateEmployerPensionContributions(
-    plan, annualIncome, growthResult.income, withdrawals,
+    plan, annualIncome, growthResult.income, withdrawals, remainingTaxFreeAllowance,
   );
   for (const personKey of ["person1", "person2"] as const) {
     const employerContribution = finalPensionContributions[personKey];
@@ -1724,6 +1777,7 @@ function simulateYear(
       person2: annualIncome.person2.age + 1,
     },
     assumptions,
+    closingTaxFreeAllowance,
   );
 
   return finaliseLedger({
@@ -1736,6 +1790,8 @@ function simulateYear(
     interestIncome: growthResult.income.interest,
     dividendIncome: growthResult.income.dividends,
     pensionDrawdownIncome,
+    taxablePensionDrawdown: pensionDrawdownIncome - sumPersonValues(pensionTaxFreeWithdrawals),
+    pensionTaxFreeWithdrawals,
     realizedCapitalGains,
     totalIncome,
     tax,
@@ -1759,24 +1815,24 @@ function simulateYear(
     personTaxBands: {
       person1: calculateTaxBandUsage(createTaxInputs(
         plan, taxYear, "person1", annualIncome, growthResult.income,
-        withdrawals, realizedCapitalGains, { person1: 0, person2: 0 },
+        withdrawals, realizedCapitalGains, remainingTaxFreeAllowance, { person1: 0, person2: 0 },
       )),
       person2: plan.personalDetails.householdType === "joint"
         ? calculateTaxBandUsage(createTaxInputs(
             plan, taxYear, "person2", annualIncome, growthResult.income,
-            withdrawals, realizedCapitalGains, { person1: 0, person2: 0 },
+            withdrawals, realizedCapitalGains, remainingTaxFreeAllowance, { person1: 0, person2: 0 },
           ))
         : [],
     },
     personMarginalTaxRates: {
       person1: calculateMarginalEmploymentTaxRates(createTaxInputs(
         plan, taxYear, "person1", annualIncome, growthResult.income,
-        withdrawals, realizedCapitalGains, { person1: 0, person2: 0 },
+        withdrawals, realizedCapitalGains, remainingTaxFreeAllowance, { person1: 0, person2: 0 },
       )),
       person2: plan.personalDetails.householdType === "joint"
         ? calculateMarginalEmploymentTaxRates(createTaxInputs(
             plan, taxYear, "person2", annualIncome, growthResult.income,
-            withdrawals, realizedCapitalGains, { person1: 0, person2: 0 },
+            withdrawals, realizedCapitalGains, remainingTaxFreeAllowance, { person1: 0, person2: 0 },
           ))
         : null,
     },
@@ -1860,6 +1916,7 @@ function calculateFinancialIndependenceAge(
         },
         zeroWithdrawals,
         0,
+        year.remainingPensionTaxFreeAllowance,
       ),
     );
     const nonEmploymentIncome =
@@ -1960,6 +2017,18 @@ export function calculateProjection(
     giaCostBasis: plan.assets.gia.costBasis,
     cash: plan.assets.cash.currentValue,
   };
+  const initialTaxFreeAllowance: Record<PersonKey, number> = {
+    person1: Math.max(
+      0,
+      STANDARD_PENSION_LUMP_SUM_ALLOWANCE -
+        plan.taxSettings.pensionTaxFreeCashAlreadyTaken.person1,
+    ),
+    person2: Math.max(
+      0,
+      STANDARD_PENSION_LUMP_SUM_ALLOWANCE -
+        plan.taxSettings.pensionTaxFreeCashAlreadyTaken.person2,
+    ),
+  };
   const yearlyResults: ProjectionYear[] = [
     createSnapshot(
       plan.people.person1.income.currentAge,
@@ -1973,11 +2042,13 @@ export function calculateProjection(
         person2: plan.people.person2.income.currentAge,
       },
       effectiveAssumptions,
+      initialTaxFreeAllowance,
     ),
   ];
 
   let currentBalances = balances;
   let currentMortgageBalance = plan.assets.mortgage.outstandingBalance;
+  let currentTaxFreeAllowance = initialTaxFreeAllowance;
 
   for (
     let age = plan.people.person1.income.currentAge;
@@ -1990,6 +2061,7 @@ export function calculateProjection(
       age,
       currentBalances,
       currentMortgageBalance,
+      currentTaxFreeAllowance,
     );
     yearlyResults.push(year);
     currentBalances = {
@@ -2000,6 +2072,7 @@ export function calculateProjection(
       cash: year.cashValue,
     };
     currentMortgageBalance = year.mortgageBalance;
+    currentTaxFreeAllowance = year.remainingPensionTaxFreeAllowance;
   }
 
   return {

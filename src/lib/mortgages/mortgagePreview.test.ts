@@ -47,6 +47,8 @@ test("legacy saved plans receive mortgage and property defaults", () => {
 
   assert.equal(parsed.plan.mortgageConfiguration.name, "Main residence");
   assert.equal(parsed.plan.personalDetails.partnerRetirementDelayYears, 0);
+  assert.equal(parsed.plan.taxSettings.usePensionTaxFreeCash, false);
+  assert.deepEqual(parsed.plan.taxSettings.pensionTaxFreeCashAlreadyTaken, { person1: 0, person2: 0 });
   assert.equal(parsed.plan.mortgageConfiguration.repaymentType, "repayment");
   assert.equal(parsed.plan.propertyInformation.estimatedValue, 300_000);
   assert.equal(parsed.plan.taxSettings.minimumCashReserve, 10_000);
@@ -98,6 +100,24 @@ test("saved partner retirement delay is preserved and invalid values are rejecte
       },
     };
     assert.equal(savedPlanSchema.safeParse(invalid).success, false);
+  }
+});
+
+test("saved pension tax-free settings are preserved and invalid values rejected", () => {
+  const plan = createSampleRetirementPlan();
+  plan.taxSettings.pensionTaxFreeCashAlreadyTaken = { person1: 2_000, person2: 3_000 };
+  const saved = { version: 1, savedAt: new Date().toISOString(), plan };
+  const parsed = savedPlanSchema.parse(saved).plan.taxSettings;
+  assert.equal(parsed.usePensionTaxFreeCash, true);
+  assert.deepEqual(parsed.pensionTaxFreeCashAlreadyTaken, { person1: 2_000, person2: 3_000 });
+  for (const settings of [
+    { ...plan.taxSettings, usePensionTaxFreeCash: null },
+    { ...plan.taxSettings, pensionTaxFreeCashAlreadyTaken: null },
+    { ...plan.taxSettings, pensionTaxFreeCashAlreadyTaken: { person1: -1, person2: 0 } },
+  ]) {
+    assert.equal(savedPlanSchema.safeParse({
+      ...saved, plan: { ...plan, taxSettings: settings },
+    }).success, false);
   }
 });
 

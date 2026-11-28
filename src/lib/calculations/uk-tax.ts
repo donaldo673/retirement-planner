@@ -1,6 +1,7 @@
 import type { TaxInputs, TaxResult, TaxJurisdiction } from "@/types/retirement";
 
 export const CURRENT_UK_TAX_YEAR = 2026;
+export const STANDARD_PENSION_LUMP_SUM_ALLOWANCE = 268_275;
 const THRESHOLDS_FROZEN_THROUGH = 2027;
 const TAX_JURISDICTIONS: TaxJurisdiction[] = [
   "england",
@@ -163,12 +164,13 @@ function progressiveTax(
 function getIncomeTaxBands(
   jurisdiction: TaxJurisdiction,
   rules: TaxRules,
-  personalAllowance: number,
 ): { limits: number[]; rates: number[] } {
   if (jurisdiction === "scotland") {
     return {
-      limits: rules.scottishBandLimits.map((limit) =>
-        Math.max(0, limit - personalAllowance),
+      limits: rules.scottishBandLimits.map((limit, index) =>
+        index === rules.scottishBandLimits.length - 1
+          ? limit
+          : Math.max(0, limit - rules.personalAllowance),
       ),
       rates: rules.scottishRates,
     };
@@ -176,8 +178,8 @@ function getIncomeTaxBands(
 
   return {
     limits: [
-      Math.max(0, rules.basicRateLimit - personalAllowance),
-      Math.max(0, rules.higherRateLimit - personalAllowance),
+      Math.max(0, rules.basicRateLimit - rules.personalAllowance),
+      rules.higherRateLimit,
     ],
     rates: [0.2, 0.4, 0.45],
   };
@@ -217,9 +219,8 @@ function getSavingsAllowance(
   personalAllowance: number,
 ): number {
   const taxableIncome = Math.max(0, totalIncome - personalAllowance);
-  const higherRateThreshold = rules.basicRateLimit - personalAllowance;
-  const additionalRateThreshold =
-    rules.higherRateLimit - personalAllowance;
+  const higherRateThreshold = rules.basicRateLimit - rules.personalAllowance;
+  const additionalRateThreshold = rules.higherRateLimit;
   if (taxableIncome > additionalRateThreshold) {
     return 0;
   }
@@ -246,7 +247,6 @@ function calculateIncomeTax(
   const bands = getIncomeTaxBands(
     inputs.jurisdiction,
     rules,
-    personalAllowance,
   );
   const taxableNonSavingsIncome = Math.max(
     0,
@@ -255,7 +255,6 @@ function calculateIncomeTax(
   const savingsBands = getIncomeTaxBands(
     "england",
     rules,
-    personalAllowance,
   );
   const nonSavingsTax = progressiveTax(
     taxableNonSavingsIncome,
@@ -336,7 +335,7 @@ function calculateCapitalGainsTax(
   const taxableGains = Math.max(0, capitalGains - rules.capitalGainsAllowance);
   const basicRateHeadroom = Math.max(
     0,
-    rules.basicRateLimit - taxableIncome,
+    rules.basicRateLimit - rules.personalAllowance - taxableIncome,
   );
   const basicRateGains = Math.min(taxableGains, basicRateHeadroom);
   const higherRateGains = Math.max(0, taxableGains - basicRateGains);
@@ -444,7 +443,6 @@ export function calculateTaxBandUsage(inputs: TaxInputs): TaxBandUsage[] {
   const { limits, rates } = getIncomeTaxBands(
     inputs.jurisdiction,
     rules,
-    personalAllowance,
   );
   const bandNames =
     inputs.jurisdiction === "scotland"

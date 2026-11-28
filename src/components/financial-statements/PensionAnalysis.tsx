@@ -32,8 +32,7 @@ export function PensionAnalysis({
           },
           {
             label: "Tax-free pension lump sums",
-            amount: analysis.taxFreeWithdrawals,
-            note: "Not separately modeled.",
+            amount: -analysis.taxFreeWithdrawals,
           },
           {
             label: "Closing pension value / remaining balance",

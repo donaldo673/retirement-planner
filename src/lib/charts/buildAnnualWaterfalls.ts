@@ -514,7 +514,11 @@ export function buildAnnualWaterfalls(
     "Pension Withdrawals",
     year.withdrawals.pensionWithdrawal,
     "income",
-    stepDetails("Pension drawdown", year.withdrawals.pensionWithdrawal),
+    [
+      { label: "Gross pension drawdown", value: year.withdrawals.pensionWithdrawal },
+      { label: "Taxable pension drawdown", value: year.taxablePensionDrawdown },
+      { label: "Tax-free pension drawdown", value: year.pensionTaxFreeWithdrawals.person1 + year.pensionTaxFreeWithdrawals.person2 },
+    ],
   );
   const cashUsedForAllocations = Math.max(
     0,

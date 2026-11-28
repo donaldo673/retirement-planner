@@ -173,6 +173,8 @@ export interface Assumptions {
 
 export interface TaxSettings {
   jurisdiction: TaxJurisdiction;
+  usePensionTaxFreeCash: boolean;
+  pensionTaxFreeCashAlreadyTaken: Record<PersonKey, number>;
   minimumCashReserve: number;
   optimiseTaxAutomatically: boolean;
   accumulationPriority: AccountType[];
@@ -323,6 +325,9 @@ export interface AnnualCashflowLedger {
   interestIncome: number;
   dividendIncome: number;
   pensionDrawdownIncome: number;
+  taxablePensionDrawdown: number;
+  pensionTaxFreeWithdrawals: Record<PersonKey, number>;
+  remainingPensionTaxFreeAllowance: Record<PersonKey, number>;
   realizedCapitalGains: number;
   totalIncome: number;
   tax: TaxResult;

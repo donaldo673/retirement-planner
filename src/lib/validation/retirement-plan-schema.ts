@@ -192,6 +192,11 @@ const retirementPlanObjectSchema = z
         "wales",
         "northern-ireland",
       ]),
+      usePensionTaxFreeCash: z.boolean(),
+      pensionTaxFreeCashAlreadyTaken: z.object({
+        person1: moneySchema,
+        person2: moneySchema,
+      }),
       minimumCashReserve: moneySchema,
       optimiseTaxAutomatically: z.boolean(),
       accumulationPriority: z
@@ -466,6 +471,14 @@ function addStoredPlanDefaults(value: unknown): unknown {
       plan.propertyInformation ?? defaultPropertyInformation,
     taxSettings: {
       ...taxSettings,
+      usePensionTaxFreeCash:
+        taxSettings.usePensionTaxFreeCash === undefined
+          ? false
+          : taxSettings.usePensionTaxFreeCash,
+      pensionTaxFreeCashAlreadyTaken:
+        taxSettings.pensionTaxFreeCashAlreadyTaken === undefined
+          ? { person1: 0, person2: 0 }
+          : taxSettings.pensionTaxFreeCashAlreadyTaken,
       minimumCashReserve: taxSettings.minimumCashReserve ?? 10_000,
       optimiseTaxAutomatically:
         taxSettings.optimiseTaxAutomatically ?? false,

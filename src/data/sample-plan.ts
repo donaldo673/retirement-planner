@@ -198,6 +198,8 @@ export function createSampleRetirementPlan(): RetirementPlan {
     },
     taxSettings: {
       jurisdiction: "england",
+      usePensionTaxFreeCash: true,
+      pensionTaxFreeCashAlreadyTaken: { person1: 0, person2: 0 },
       minimumCashReserve: 10_000,
       optimiseTaxAutomatically: false,
       accumulationPriority: ["isa", "gia", "pension", "cash"],

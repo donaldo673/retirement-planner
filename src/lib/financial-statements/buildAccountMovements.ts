@@ -51,7 +51,7 @@ export function buildAccountMovements(year: ProjectionYear): AnnualAccountMoveme
       year.accountWithdrawals.pension,
       year.closingBalances.pension,
       year.accountInvestmentIncome.pension,
-      "Pension withdrawals are treated as taxable drawdown by the existing model; tax-free lump sums are not separated.",
+      "Pension withdrawals include both taxable and tax-free amounts.",
     ),
     movement(
       "gia",
@@ -94,10 +94,10 @@ export function buildPensionAnalysis(year: ProjectionYear): PensionAnalysis {
     investmentGrowth: year.accountInvestmentIncome.pension,
     contributions: year.contributions.pensionContribution,
     employerContributions: year.contributions.employerPensionContribution,
-    taxableWithdrawals: year.withdrawals.pensionWithdrawal,
-    taxFreeWithdrawals: null,
+    taxableWithdrawals: year.taxablePensionDrawdown,
+    taxFreeWithdrawals: year.pensionTaxFreeWithdrawals.person1 + year.pensionTaxFreeWithdrawals.person2,
     closingValue: year.pensionValue,
     remainingBalance: year.pensionValue,
-    note: "The existing projection does not split pension drawdown into taxable and tax-free portions; the recorded drawdown is treated as taxable pension income.",
+    note: "The tax-free portion assumes eligible phased withdrawals and the standard lump-sum allowance.",
   };
 }
