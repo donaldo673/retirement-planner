@@ -863,7 +863,9 @@ export function RetirementPlanForm({
                 <option value="gia">GIA first</option>
               </select>
               <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                ISA contributions use available surplus up to each person&apos;s annual allowance. GIA has no modeled contribution limit.
+                ISA first uses surplus, then sells GIA investments to fill any
+                remaining ISA allowance. Sale proceeds cover any extra capital
+                gains tax. GIA first does not make these transfers.
               </p>
             </div>
             {priorityFields.map((priority) => (

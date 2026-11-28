@@ -1601,6 +1601,86 @@ function simulateYear(
     withdrawals.giaWithdrawal += mortgageGIARepayment;
   }
 
+  const isaFirst =
+    plan.taxSettings.accumulationPriority.indexOf("isa") <
+    plan.taxSettings.accumulationPriority.indexOf("gia");
+  const isaPeople: PersonKey[] = plan.personalDetails.householdType === "joint"
+    ? ["person1", "person2"]
+    : ["person1"];
+  const remainingIsaAllowance = isaPeople.reduce(
+    (total, person) =>
+      total + ANNUAL_ISA_ALLOWANCE - contributionBreakdown.byPerson[person].isaContribution,
+    0,
+  );
+  if (isaFirst && remainingIsaAllowance > MONEY_EPSILON && balances.gia > MONEY_EPSILON) {
+    const evaluateTransfer = (sale: number) => {
+      const candidateBalances = cloneAccountBalances(balances);
+      const candidateWithdrawals: WithdrawalBreakdown = {
+        ...withdrawals,
+        byPerson: {
+          person1: { ...withdrawals.byPerson.person1 },
+          person2: { ...withdrawals.byPerson.person2 },
+        },
+      };
+      const disposal = withdrawFromSource("gia", sale, candidateBalances, candidateWithdrawals);
+      const gains = realizedCapitalGains + disposal.realizedCapitalGain;
+      const candidateTaxes = calculatePersonTaxes(
+        plan, taxYear, annualIncome, growthResult.income, candidateWithdrawals, gains,
+      );
+      const candidateTax = combineTaxes(candidateTaxes);
+      return {
+        balances: candidateBalances,
+        withdrawals: candidateWithdrawals,
+        gains,
+        personTaxes: candidateTaxes,
+        tax: candidateTax,
+        netProceeds: sale - (candidateTax.totalTax - tax.totalTax),
+      };
+    };
+
+    let grossSale = Math.min(remainingIsaAllowance, balances.gia);
+    let transfer = evaluateTransfer(grossSale);
+    if (
+      Math.abs(transfer.netProceeds - remainingIsaAllowance) > MONEY_EPSILON &&
+      grossSale < balances.gia
+    ) {
+      grossSale = balances.gia;
+      transfer = evaluateTransfer(grossSale);
+    }
+    if (transfer.netProceeds > remainingIsaAllowance) {
+      let low = 0;
+      let high = grossSale;
+      for (let iteration = 0; iteration < 48; iteration += 1) {
+        const midpoint = (low + high) / 2;
+        if (evaluateTransfer(midpoint).netProceeds > remainingIsaAllowance) {
+          high = midpoint;
+        } else {
+          low = midpoint;
+        }
+      }
+      grossSale = low;
+      transfer = evaluateTransfer(grossSale);
+    }
+
+    balances = transfer.balances;
+    withdrawals = transfer.withdrawals;
+    realizedCapitalGains = transfer.gains;
+    personTaxes = transfer.personTaxes;
+    tax = transfer.tax;
+    let remainingTransfer = transfer.netProceeds;
+    for (const person of isaPeople) {
+      const contribution = Math.min(
+        remainingTransfer,
+        ANNUAL_ISA_ALLOWANCE - contributionBreakdown.byPerson[person].isaContribution,
+      );
+      balances.isa[person] += contribution;
+      contributionBreakdown.byPerson[person].isaContribution += contribution;
+      contributionBreakdown.isaContribution += contribution;
+      contributionBreakdown.isaContributionFunding.gia += contribution;
+      remainingTransfer -= contribution;
+    }
+  }
+
   const finalPensionContributions = calculateEmployerPensionContributions(
     plan, annualIncome, growthResult.income, withdrawals,
   );

@@ -35,7 +35,10 @@ onward.
 - Surplus first tops up the cash reserve and funds any affordable mortgage
   overpayment, then follows the chosen ISA/GIA order. ISA contributions are
   capped at £20,000 per person; the GIA has no modeled contribution limit.
-  With GIA first, no surplus remains to contribute to the ISA. Existing ISA,
+  With ISA first, remaining GIA investments are sold to fill unused ISA
+  allowances after spending and deficit funding. Any additional capital gains
+  tax is paid from the sale proceeds. With GIA first, no surplus remains to
+  contribute to the ISA and no GIA-to-ISA transfer is made. Existing ISA,
   GIA and personal pension monthly-contribution fields in saved plans are
   retained for compatibility but no longer determine allocations.
 - By default, deficits use cash above the reserve, GIA, pension up to the
