@@ -336,7 +336,7 @@ export function RetirementPlanForm({
                       <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
                         Person {index + 1}
                       </legend>
-                      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         <NumberField
                           error={personAssetErrors?.isa?.currentValue?.message}
                           label="ISA value"
@@ -369,6 +369,14 @@ export function RetirementPlanForm({
                           name={`people.${personKey}.assets.pension.monthlyContribution`}
                           prefix="£"
                           suffix="/ month"
+                          description="Personal contribution funded from available household cash."
+                        />
+                        <PercentageField
+                          label="Employer pension contribution"
+                          name={`people.${personKey}.assets.pension.employerContributionPercent`}
+                          min={0}
+                          max={100}
+                          description="Percent of salary added to the pension on top of salary; not deducted from take-home cash."
                         />
                       </div>
                     </fieldset>
@@ -849,7 +857,7 @@ export function RetirementPlanForm({
               label="Minimum cash reserve"
               name="taxSettings.minimumCashReserve"
               prefix="£"
-              description="Cash kept available before the planner draws on other accounts."
+              description="Cash rebuilt from surplus and used first for deficits; withdrawals can take the balance below this target."
             />
             <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 px-4 dark:border-slate-700">
               <input
@@ -866,6 +874,29 @@ export function RetirementPlanForm({
                 </span>
               </span>
             </label>
+          </div>
+
+          <div className="max-w-xl">
+            <label
+              className="form-label"
+              htmlFor="pension-strategy"
+            >
+              Pension strategy
+            </label>
+            <select
+              className="form-control mt-2"
+              id="pension-strategy"
+              {...register("taxSettings.pensionStrategy")}
+            >
+              <option value="preserve">Preserve pension where possible</option>
+              <option value="proportional">Use proportionally</option>
+              <option value="exhaust-first">Exhaust pension first</option>
+            </select>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              Pension withdrawals are taxable in this model. Future pension
+              rules may change, so the selected strategy is a planning
+              assumption, not a guarantee.
+            </p>
           </div>
 
           <div className="grid gap-6 xl:grid-cols-2">

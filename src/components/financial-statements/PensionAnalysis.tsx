@@ -18,7 +18,14 @@ export function PensionAnalysis({
         lines={[
           { label: "Opening pension value", amount: analysis.openingValue },
           { label: "Investment growth", amount: analysis.investmentGrowth },
-          { label: "Contributions", amount: analysis.contributions },
+          {
+            label: "Personal contributions",
+            amount: analysis.contributions - analysis.employerContributions,
+          },
+          {
+            label: "Employer contributions",
+            amount: analysis.employerContributions,
+          },
           {
             label: "Taxable pension withdrawals (as modeled)",
             amount: -analysis.taxableWithdrawals,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { AnnualWaterfalls } from "@/components/charts/AnnualWaterfalls";
 import { AssetBreakdownChart } from "@/components/charts/AssetBreakdownChart";
 import { CashflowChart } from "@/components/charts/CashflowChart";
 import { NetWorthChart } from "@/components/charts/NetWorthChart";
@@ -10,10 +11,17 @@ import { transformCashflowData } from "@/lib/charts/transformCashflowData";
 import { transformNetWorthData } from "@/lib/charts/transformNetWorthData";
 import { transformTaxData } from "@/lib/charts/transformTaxData";
 import type { ScenarioChartSeries } from "@/types/scenarios";
-import type { ProjectionYear, RetirementSummary } from "@/types/retirement";
+import type {
+  Assumptions,
+  ProjectionYear,
+  RetirementPlan,
+  RetirementSummary,
+} from "@/types/retirement";
 
 interface ChartDashboardProps {
   yearlyResults: ProjectionYear[];
+  plan: RetirementPlan;
+  effectiveAssumptions: Assumptions;
   summary: RetirementSummary;
   currentAge: number;
   retirementAge: number;
@@ -25,6 +33,8 @@ interface ChartDashboardProps {
 
 export function ChartDashboard({
   yearlyResults,
+  plan,
+  effectiveAssumptions,
   summary,
   currentAge,
   retirementAge,
@@ -54,9 +64,17 @@ export function ChartDashboard({
   const showAssets = mode === "explore" && exploreTab === "wealth";
   const showCashflow = mode === "explore" && exploreTab === "income";
   const showTax = mode === "explore" && exploreTab === "tax";
+  const showWaterfalls =
+    mode === "overview" || (mode === "explore" && exploreTab === "wealth");
   const chartHeadingId = `projection-charts-heading-${mode}`;
 
-  if (!showNetWorth && !showAssets && !showCashflow && !showTax) {
+  if (
+    !showNetWorth &&
+    !showAssets &&
+    !showCashflow &&
+    !showTax &&
+    !showWaterfalls
+  ) {
     return null;
   }
 
@@ -107,6 +125,14 @@ export function ChartDashboard({
         {showCashflow && <CashflowChart data={cashflowData} />}
         {showTax && <TaxAnalysisChart data={taxData} />}
       </div>
+      {showWaterfalls && (
+        <AnnualWaterfalls
+          currentAge={currentAge}
+          effectiveAssumptions={effectiveAssumptions}
+          plan={plan}
+          yearlyResults={yearlyResults}
+        />
+      )}
     </section>
   );
 }

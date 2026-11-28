@@ -116,6 +116,7 @@ export interface PensionAnalysis {
   openingValue: number;
   investmentGrowth: number;
   contributions: number;
+  employerContributions: number;
   taxableWithdrawals: number;
   taxFreeWithdrawals: null;
   closingValue: number;
@@ -125,10 +126,13 @@ export interface PensionAnalysis {
 
 export interface NetWorthReconciliation {
   openingNetWorth: number;
+  income: number;
   investmentGrowth: number;
-  netAccountContributions: number;
-  mortgageLiabilityReduction: number;
-  otherAssetsMovement: number;
+  employerContributions: number;
+  taxes: number;
+  spending: number;
+  mortgageInterest: number;
+  unfundedShortfall: number;
   closingNetWorth: number;
   unreconciledDifference: number;
   isReconciled: boolean;

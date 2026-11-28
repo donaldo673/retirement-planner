@@ -23,6 +23,10 @@ export interface InvestmentAccount {
   monthlyContribution: number;
 }
 
+export interface PensionAccount extends InvestmentAccount {
+  employerContributionPercent: number;
+}
+
 export interface GeneralInvestmentAccount extends InvestmentAccount {
   costBasis: number;
 }
@@ -137,7 +141,7 @@ export interface PersonPlan {
   income: Income;
   assets: {
     isa: InvestmentAccount;
-    pension: InvestmentAccount;
+    pension: PensionAccount;
   };
 }
 
@@ -172,7 +176,10 @@ export interface TaxSettings {
   optimiseTaxAutomatically: boolean;
   accumulationPriority: AccountType[];
   withdrawalPriority: AccountType[];
+  pensionStrategy: PensionStrategy;
 }
+
+export type PensionStrategy = "preserve" | "proportional" | "exhaust-first";
 
 export interface Scenario {
   name: ScenarioType;
@@ -193,11 +200,20 @@ export interface RetirementPlan {
 
 export interface ContributionBreakdown {
   isaContribution: number;
+  isaContributionFunding: {
+    cash: number;
+    gia: number;
+  };
   pensionContribution: number;
+  employerPensionContribution: number;
   giaContribution: number;
   byPerson: Record<
     PersonKey,
-    { isaContribution: number; pensionContribution: number }
+    {
+      isaContribution: number;
+      pensionContribution: number;
+      employerPensionContribution: number;
+    }
   >;
 }
 
@@ -217,6 +233,15 @@ export interface AccountProjectionBreakdown {
   pension: number;
   gia: number;
   cash: number;
+}
+
+export interface InvestmentGrowthBreakdown {
+  isa: number;
+  pension: number;
+  giaInterest: number;
+  giaDividends: number;
+  giaCapitalGrowth: number;
+  cashInterest: number;
 }
 
 export interface AnnualPersonIncome {
@@ -253,7 +278,10 @@ export interface ProjectionYear {
   personTaxes: Record<PersonKey, TaxResult>;
 
   spending: number;
+  essentialSpending: number;
+  discretionarySpending: number;
   mortgagePayment: number;
+  mortgageInterest: number;
   mortgageOverpayment: number;
   mortgageGIARepayment: number;
   mortgageBalance: number;
@@ -264,6 +292,7 @@ export interface ProjectionYear {
 
   accountNetContributions: AccountProjectionBreakdown;
   accountInvestmentIncome: AccountProjectionBreakdown;
+  investmentGrowthBreakdown: InvestmentGrowthBreakdown;
   investmentGrowth: number;
   netCashflow: number;
 

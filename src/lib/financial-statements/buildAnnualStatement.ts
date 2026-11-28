@@ -5,7 +5,6 @@ import type {
 } from "@/types/retirement";
 import type {
   AnnualStatement,
-  AnnualAccountMovement,
   NetWorthReconciliation,
 } from "@/types/financialStatements";
 import { buildAccountMovements, buildPensionAnalysis } from "./buildAccountMovements";
@@ -22,31 +21,36 @@ function getNetAccountContributions(year: ProjectionYear): number {
 function buildReconciliation(
   openingYear: ProjectionYear,
   year: ProjectionYear,
-  accountMovements: AnnualAccountMovement[],
 ): NetWorthReconciliation {
-  const netAccountContributions = getNetAccountContributions(year);
-  const retainedInvestmentGrowth = accountMovements.reduce(
-    (total, movement) => total + (movement.investmentGrowth ?? 0),
-    0,
-  );
-  const mortgageLiabilityReduction =
-    openingYear.mortgageBalance - year.mortgageBalance;
-  const otherAssetsMovement =
-    year.otherAssetsValue - openingYear.otherAssetsValue;
+  const income =
+    year.salaryIncome +
+    year.secondSalaryIncome +
+    year.rentalIncome +
+    year.otherIncome +
+    year.statePensionIncome;
+  const taxes = year.tax.totalTax;
+  const employerContributions =
+    year.contributions.employerPensionContribution;
   const expectedClosingNetWorth =
     openingYear.netWorth +
-    retainedInvestmentGrowth +
-    netAccountContributions +
-    mortgageLiabilityReduction +
-    otherAssetsMovement;
+    income +
+    year.investmentGrowth +
+    employerContributions -
+    taxes -
+    year.spending -
+    year.mortgageInterest +
+    year.unfundedShortfall;
   const unreconciledDifference = year.netWorth - expectedClosingNetWorth;
 
   return {
     openingNetWorth: openingYear.netWorth,
-    investmentGrowth: retainedInvestmentGrowth,
-    netAccountContributions,
-    mortgageLiabilityReduction,
-    otherAssetsMovement,
+    income,
+    investmentGrowth: year.investmentGrowth,
+    employerContributions,
+    taxes,
+    spending: year.spending,
+    mortgageInterest: year.mortgageInterest,
+    unfundedShortfall: year.unfundedShortfall,
     closingNetWorth: year.netWorth,
     unreconciledDifference,
     isReconciled: Math.abs(unreconciledDifference) <= 0.01,
@@ -90,7 +94,7 @@ export function buildAnnualStatement(
     balanceSheet,
     accountMovements,
     pensionAnalysis: buildPensionAnalysis(openingYear, year),
-    reconciliation: buildReconciliation(openingYear, year, accountMovements),
+    reconciliation: buildReconciliation(openingYear, year),
     cashflowWaterfall: {
       grossIncome: year.totalIncome,
       tax: year.tax.totalTax,

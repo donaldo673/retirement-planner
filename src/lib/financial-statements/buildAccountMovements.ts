@@ -102,6 +102,7 @@ export function buildPensionAnalysis(
     openingValue: openingYear.pensionValue,
     investmentGrowth: year.accountInvestmentIncome.pension,
     contributions: year.contributions.pensionContribution,
+    employerContributions: year.contributions.employerPensionContribution,
     taxableWithdrawals: year.withdrawals.pensionWithdrawal,
     taxFreeWithdrawals: null,
     closingValue: year.pensionValue,
