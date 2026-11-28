@@ -200,6 +200,10 @@ export interface RetirementPlan {
 
 export interface ContributionBreakdown {
   isaContribution: number;
+  isaContributionFunding: {
+    cash: number;
+    gia: number;
+  };
   pensionContribution: number;
   employerPensionContribution: number;
   giaContribution: number;
@@ -229,6 +233,15 @@ export interface AccountProjectionBreakdown {
   pension: number;
   gia: number;
   cash: number;
+}
+
+export interface InvestmentGrowthBreakdown {
+  isa: number;
+  pension: number;
+  giaInterest: number;
+  giaDividends: number;
+  giaCapitalGrowth: number;
+  cashInterest: number;
 }
 
 export interface AnnualPersonIncome {
@@ -265,6 +278,8 @@ export interface ProjectionYear {
   personTaxes: Record<PersonKey, TaxResult>;
 
   spending: number;
+  essentialSpending: number;
+  discretionarySpending: number;
   mortgagePayment: number;
   mortgageInterest: number;
   mortgageOverpayment: number;
@@ -277,6 +292,7 @@ export interface ProjectionYear {
 
   accountNetContributions: AccountProjectionBreakdown;
   accountInvestmentIncome: AccountProjectionBreakdown;
+  investmentGrowthBreakdown: InvestmentGrowthBreakdown;
   investmentGrowth: number;
   netCashflow: number;
 

@@ -36,6 +36,13 @@ export interface MarginalEmploymentTaxRates {
   combined: number;
 }
 
+export interface TaxBandUsage {
+  label: string;
+  taxableIncome: number;
+  rate: number;
+  taxDue: number;
+}
+
 const BASE_RULES: TaxRules = {
   personalAllowance: 12_570,
   personalAllowanceTaperStarts: 100_000,
@@ -384,6 +391,62 @@ export function calculateUkTax(inputs: TaxInputs): TaxResult {
     capitalGainsTax,
     totalTax: incomeTax + nationalInsurance + capitalGainsTax,
   };
+}
+
+export function calculateTaxBandUsage(inputs: TaxInputs): TaxBandUsage[] {
+  calculateUkTax(inputs);
+
+  const rules = getRules(inputs.taxYear, inputs.inflationRate);
+  const pensionContributions = inputs.pensionContributions ?? 0;
+  const totalIncome =
+    inputs.employmentIncomes.reduce((total, income) => total + income, 0) +
+    inputs.rentalProfit +
+    inputs.otherTaxableIncome +
+    inputs.pensionIncome +
+    inputs.statePensionIncome +
+    inputs.savingsInterest +
+    inputs.dividendIncome;
+  const adjustedNetIncome = Math.max(0, totalIncome - pensionContributions);
+  const personalAllowance = getPersonalAllowance(adjustedNetIncome, rules);
+  const nonSavingsIncome = Math.max(
+    0,
+    inputs.employmentIncomes.reduce((total, income) => total + income, 0) +
+      inputs.rentalProfit +
+      inputs.otherTaxableIncome +
+      inputs.pensionIncome +
+      inputs.statePensionIncome -
+      pensionContributions,
+  );
+  let remainingIncome = Math.max(0, nonSavingsIncome - personalAllowance);
+  let lowerLimit = 0;
+  const { limits, rates } = getIncomeTaxBands(
+    inputs.jurisdiction,
+    rules,
+    personalAllowance,
+  );
+  const bandNames =
+    inputs.jurisdiction === "scotland"
+      ? ["Starter", "Basic", "Intermediate", "Higher", "Advanced", "Top"]
+      : ["Basic", "Higher", "Additional"];
+  const usage: TaxBandUsage[] = [];
+
+  for (let index = 0; index < rates.length && remainingIncome > 0; index += 1) {
+    const upperLimit = limits[index] ?? Number.POSITIVE_INFINITY;
+    const availableInBand = Math.max(0, upperLimit - lowerLimit);
+    const taxableIncome = Math.min(remainingIncome, availableInBand);
+    if (taxableIncome > 0) {
+      usage.push({
+        label: bandNames[index] ?? `Band ${index + 1}`,
+        taxableIncome,
+        rate: rates[index],
+        taxDue: taxableIncome * rates[index],
+      });
+      remainingIncome -= taxableIncome;
+    }
+    lowerLimit = upperLimit;
+  }
+
+  return usage;
 }
 
 export function calculateMarginalEmploymentTaxRates(

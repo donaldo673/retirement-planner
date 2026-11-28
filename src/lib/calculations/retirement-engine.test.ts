@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createSampleRetirementPlan } from "../../data/sample-plan";
 import { calculateProjection } from "./retirement-engine";
+import { buildAnnualWaterfalls } from "../charts/buildAnnualWaterfalls";
 
 test("projection includes an opening snapshot and all ages through life expectancy", () => {
   const plan = createSampleRetirementPlan();
@@ -25,6 +26,44 @@ test("projection includes an opening snapshot and all ages through life expectan
     projection.yearlyResults[projection.yearlyResults.length - 1].age,
     plan.personalDetails.lifeExpectancy,
   );
+});
+
+test("annual waterfalls reconcile wealth and surplus or deficit across the projection", () => {
+  const plans = [createSampleRetirementPlan(), createSampleRetirementPlan()];
+  plans[1].mortgageConfiguration.annualMortgageOverpaymentTarget = 2_000;
+  plans[1].mortgageConfiguration.endOfTermTreatment = "repay-from-gia";
+
+  for (const plan of plans) {
+    const projection = calculateProjection(plan);
+
+    for (const [index, year] of projection.yearlyResults.entries()) {
+      const openingYear = projection.yearlyResults[Math.max(0, index - 1)];
+      assert.ok(openingYear);
+      const waterfall = buildAnnualWaterfalls(
+        year,
+        openingYear,
+        plan,
+        projection.effectiveAssumptions,
+      );
+      const finalWealthStep =
+        waterfall.wealthSteps[waterfall.wealthSteps.length - 1];
+
+      assert.equal(waterfall.wealthSteps[0].start, 0);
+      assert.equal(finalWealthStep.id, "wealth-net-change");
+      assert.equal(
+        finalWealthStep.amount,
+        waterfall.closingAssets - waterfall.openingAssets,
+      );
+      assert.ok(
+        Math.abs(waterfall.wealthReconciliationDifference) <= 0.01,
+        `wealth waterfall did not reconcile at age ${year.age}: ${waterfall.wealthReconciliationDifference}`,
+      );
+      assert.ok(
+        Math.abs(waterfall.flowReconciliationDifference) <= 0.01,
+        `cashflow waterfall did not reconcile at age ${year.age}: ${waterfall.flowReconciliationDifference}`,
+      );
+    }
+  }
 });
 
 test("retirement-age scenarios move linked second-employment start dates", () => {

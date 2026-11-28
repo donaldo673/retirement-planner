@@ -9,6 +9,7 @@ import { NetWorthReconciliation } from "@/components/financial-statements/NetWor
 import { PensionAnalysis } from "@/components/financial-statements/PensionAnalysis";
 import { ProfitLossStatement } from "@/components/financial-statements/ProfitLossStatement";
 import { StatementViewToggle } from "@/components/financial-statements/StatementViewToggle";
+import { AnnualWaterfalls } from "@/components/charts/AnnualWaterfalls";
 import { buildAnnualStatement } from "@/lib/financial-statements/buildAnnualStatement";
 import type {
   ProjectionResult,
@@ -115,6 +116,15 @@ export function FinancialStatementsPage({
 
           {(view === "profit-loss" || view === "combined") && (
             <CashflowWaterfall waterfall={statement.cashflowWaterfall} />
+          )}
+
+          {plan && projection && (
+            <AnnualWaterfalls
+              currentAge={currentAge}
+              effectiveAssumptions={projection.effectiveAssumptions}
+              plan={plan}
+              yearlyResults={projection.yearlyResults}
+            />
           )}
         </div>
       ) : (

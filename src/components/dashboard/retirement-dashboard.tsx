@@ -451,9 +451,11 @@ export function RetirementDashboard() {
                   {activePage === "results" && (
                     <ChartDashboard
                       currentAge={currentAge}
+                      effectiveAssumptions={projection.effectiveAssumptions}
                       exploreTab="wealth"
                       lifeExpectancy={lifeExpectancy}
                       mode="overview"
+                      plan={parsedPlan.data}
                       retirementAge={retirementAge}
                       scenarioSeries={scenarioSeries}
                       summary={summary}
@@ -658,13 +660,16 @@ export function RetirementDashboard() {
                     ))}
                   </div>
                   {activePage === "explore" &&
+                    effectivePlan &&
                     exploreProjection &&
                     exploreAnalysis && (
                     <ChartDashboard
                       currentAge={currentAge}
+                      effectiveAssumptions={exploreProjection.effectiveAssumptions}
                       exploreTab={exploreTab}
                       lifeExpectancy={lifeExpectancy}
                       mode="explore"
+                      plan={effectivePlan}
                       retirementAge={effectiveRetirementAge}
                       scenarioSeries={scenarioSeries}
                       summary={exploreProjection.summary}

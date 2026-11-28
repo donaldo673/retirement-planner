@@ -3,6 +3,7 @@ import type {
   AccountProjectionBreakdown,
   AccountType,
   ContributionBreakdown,
+  InvestmentGrowthBreakdown,
   ProjectionResult,
   ProjectionYear,
   RetirementPlan,
@@ -64,6 +65,7 @@ interface InvestmentIncome {
   capitalGrowth: number;
   totalGrowth: number;
   byAccount: AccountProjectionBreakdown;
+  breakdown: InvestmentGrowthBreakdown;
 }
 
 function assertFiniteNonNegative(label: string, value: number): void {
@@ -282,24 +284,39 @@ function applyScenario(
   return effectiveAssumptions;
 }
 
-function calculateSpending(plan: RetirementPlan, age: number): number {
-  return plan.spending.buckets.reduce((total, bucket) => {
-    if (age < bucket.startAge || age > bucket.endAge) {
-      return total;
-    }
+function calculateSpendingBreakdown(
+  plan: RetirementPlan,
+  age: number,
+): { essential: number; discretionary: number } {
+  return plan.spending.buckets.reduce(
+    (total, bucket) => {
+      if (age < bucket.startAge || age > bucket.endAge) {
+        return total;
+      }
 
-    const yearsInflated = age - bucket.startAge;
-    const categorySpending =
-      bucket.annualAmount * (1 + bucket.inflationRate) ** yearsInflated;
-    return (
-      total +
-      (bucket.classification === "discretionary" &&
-      age >= plan.personalDetails.retirementAge
-        ? categorySpending *
-          (plan.spending.discretionarySpendingAdjustmentPercent / 100)
-        : categorySpending)
-    );
-  }, 0);
+      const yearsInflated = age - bucket.startAge;
+      const categorySpending =
+        bucket.annualAmount * (1 + bucket.inflationRate) ** yearsInflated;
+      const adjustedSpending =
+        bucket.classification === "discretionary" &&
+        age >= plan.personalDetails.retirementAge
+          ? categorySpending *
+            (plan.spending.discretionarySpendingAdjustmentPercent / 100)
+          : categorySpending;
+      if (bucket.classification === "discretionary") {
+        total.discretionary += adjustedSpending;
+      } else {
+        total.essential += adjustedSpending;
+      }
+      return total;
+    },
+    { essential: 0, discretionary: 0 },
+  );
+}
+
+function calculateSpending(plan: RetirementPlan, age: number): number {
+  const spending = calculateSpendingBreakdown(plan, age);
+  return spending.essential + spending.discretionary;
 }
 
 function calculatePersonAnnualIncome(
@@ -473,6 +490,7 @@ function calculateNetWorth(
 function createZeroContributions(): ContributionBreakdown {
   return {
     isaContribution: 0,
+    isaContributionFunding: { cash: 0, gia: 0 },
     pensionContribution: 0,
     employerPensionContribution: 0,
     giaContribution: 0,
@@ -570,6 +588,8 @@ function createSnapshot(
       person2: createZeroTaxResult(),
     },
     spending: 0,
+    essentialSpending: 0,
+    discretionarySpending: 0,
     mortgagePayment: 0,
     mortgageInterest: 0,
     mortgageOverpayment: 0,
@@ -590,6 +610,14 @@ function createSnapshot(
       pension: 0,
       gia: 0,
       cash: 0,
+    },
+    investmentGrowthBreakdown: {
+      isa: 0,
+      pension: 0,
+      giaInterest: 0,
+      giaDividends: 0,
+      giaCapitalGrowth: 0,
+      cashInterest: 0,
     },
     investmentGrowth: 0,
     netCashflow: 0,
@@ -675,6 +703,14 @@ function calculateInvestmentGrowth(
         pension: sumPersonValues(pensionGrowth),
         gia: giaInterest + giaDividends + giaCapitalGrowth,
         cash: cashInterest,
+      },
+      breakdown: {
+        isa: sumPersonValues(isaGrowth),
+        pension: sumPersonValues(pensionGrowth),
+        giaInterest,
+        giaDividends,
+        giaCapitalGrowth,
+        cashInterest,
       },
     },
   };
@@ -858,6 +894,7 @@ function addContributions(
       contributions.byPerson[personKey].isaContribution += amount;
       updatedBalances.isa[personKey] += amount;
       contributions.isaContribution += amount;
+      contributions.isaContributionFunding.cash += amount;
     } else if (account === "pension" && personKey !== null) {
       contributions.byPerson[personKey].pensionContribution += amount;
       updatedBalances.pension[personKey] += amount;
@@ -944,6 +981,7 @@ function addContributions(
     withdrawals.giaWithdrawal += giaFundedAmount;
     contributions.byPerson[personKey].isaContribution += giaFundedAmount;
     contributions.isaContribution += giaFundedAmount;
+    contributions.isaContributionFunding.gia += giaFundedAmount;
     realizedCapitalGains += realizedGain;
     personTaxes = calculateContributionTaxes();
     tax = combineTaxes(personTaxes);
@@ -1437,7 +1475,9 @@ function simulateYear(
     plan,
     periodStartAge,
   );
-  const spending = calculateSpending(plan, periodStartAge);
+  const spendingBreakdown = calculateSpendingBreakdown(plan, periodStartAge);
+  const spending =
+    spendingBreakdown.essential + spendingBreakdown.discretionary;
   const recurringIncome =
     sumAnnualIncome(annualIncome, "salary") +
     sumAnnualIncome(annualIncome, "secondSalary") +
@@ -1697,6 +1737,8 @@ function simulateYear(
     },
     personTaxes,
     spending,
+    essentialSpending: spendingBreakdown.essential,
+    discretionarySpending: spendingBreakdown.discretionary,
     mortgagePayment: mortgageYear.payment,
     mortgageInterest: mortgageYear.interest,
     mortgageOverpayment,
@@ -1718,6 +1760,7 @@ function simulateYear(
       cash: cashNetContribution,
     },
     accountInvestmentIncome: growthResult.income.byAccount,
+    investmentGrowthBreakdown: growthResult.income.breakdown,
     investmentGrowth: growthResult.income.totalGrowth,
     netCashflow,
   };
@@ -1766,6 +1809,14 @@ function calculateFinancialIndependenceAge(
           capitalGrowth: 0,
           totalGrowth: 0,
           byAccount: { isa: 0, pension: 0, gia: 0, cash: 0 },
+          breakdown: {
+            isa: 0,
+            pension: 0,
+            giaInterest: 0,
+            giaDividends: 0,
+            giaCapitalGrowth: 0,
+            cashInterest: 0,
+          },
         },
         zeroWithdrawals,
         0,
