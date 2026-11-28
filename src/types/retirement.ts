@@ -23,6 +23,10 @@ export interface InvestmentAccount {
   monthlyContribution: number;
 }
 
+export interface PensionAccount extends InvestmentAccount {
+  employerContributionPercent: number;
+}
+
 export interface GeneralInvestmentAccount extends InvestmentAccount {
   costBasis: number;
 }
@@ -137,7 +141,7 @@ export interface PersonPlan {
   income: Income;
   assets: {
     isa: InvestmentAccount;
-    pension: InvestmentAccount;
+    pension: PensionAccount;
   };
 }
 
@@ -172,7 +176,10 @@ export interface TaxSettings {
   optimiseTaxAutomatically: boolean;
   accumulationPriority: AccountType[];
   withdrawalPriority: AccountType[];
+  pensionStrategy: PensionStrategy;
 }
+
+export type PensionStrategy = "preserve" | "proportional" | "exhaust-first";
 
 export interface Scenario {
   name: ScenarioType;
@@ -194,10 +201,15 @@ export interface RetirementPlan {
 export interface ContributionBreakdown {
   isaContribution: number;
   pensionContribution: number;
+  employerPensionContribution: number;
   giaContribution: number;
   byPerson: Record<
     PersonKey,
-    { isaContribution: number; pensionContribution: number }
+    {
+      isaContribution: number;
+      pensionContribution: number;
+      employerPensionContribution: number;
+    }
   >;
 }
 
@@ -254,6 +266,7 @@ export interface ProjectionYear {
 
   spending: number;
   mortgagePayment: number;
+  mortgageInterest: number;
   mortgageOverpayment: number;
   mortgageGIARepayment: number;
   mortgageBalance: number;

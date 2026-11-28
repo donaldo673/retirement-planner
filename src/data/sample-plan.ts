@@ -78,7 +78,11 @@ export function createSampleRetirementPlan(): RetirementPlan {
         },
         assets: {
           isa: { currentValue: 85_000, monthlyContribution: 500 },
-          pension: { currentValue: 220_000, monthlyContribution: 1_200 },
+          pension: {
+            currentValue: 220_000,
+            monthlyContribution: 1_200,
+            employerContributionPercent: 0,
+          },
         },
       },
       person2: {
@@ -106,7 +110,11 @@ export function createSampleRetirementPlan(): RetirementPlan {
         },
         assets: {
           isa: { currentValue: 0, monthlyContribution: 0 },
-          pension: { currentValue: 0, monthlyContribution: 0 },
+          pension: {
+            currentValue: 0,
+            monthlyContribution: 0,
+            employerContributionPercent: 0,
+          },
         },
       },
     },
@@ -191,8 +199,9 @@ export function createSampleRetirementPlan(): RetirementPlan {
       jurisdiction: "england",
       minimumCashReserve: 10_000,
       optimiseTaxAutomatically: true,
-      accumulationPriority: ["pension", "isa", "gia", "cash"],
+      accumulationPriority: ["isa", "gia", "pension", "cash"],
       withdrawalPriority: ["cash", "gia", "isa", "pension"],
+      pensionStrategy: "preserve",
     },
     scenario: "expected",
   };

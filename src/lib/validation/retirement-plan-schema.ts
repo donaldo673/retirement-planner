@@ -3,10 +3,11 @@ import { z } from "zod";
 const ageSchema = z.number().int().min(0);
 const moneySchema = z.number().finite().min(0);
 const rateSchema = z.number().finite().min(-1);
+const percentageSchema = z.number().finite().min(0).max(1);
 const nonNegativeRateSchema = z.number().finite().min(0).max(1);
 const accountTypes = ["cash", "gia", "isa", "pension"] as const;
 const spendingClassifications = ["essential", "discretionary"] as const;
-const defaultAccumulationPriority = ["pension", "isa", "gia", "cash"] as const;
+const defaultAccumulationPriority = ["isa", "gia", "pension", "cash"] as const;
 const defaultWithdrawalPriority = ["cash", "gia", "isa", "pension"] as const;
 
 const defaultMortgageConfiguration = {
@@ -127,6 +128,7 @@ const personSchema = z.object({
     pension: z.object({
       currentValue: moneySchema,
       monthlyContribution: moneySchema,
+      employerContributionPercent: percentageSchema,
     }),
   }),
 });
@@ -197,6 +199,7 @@ const retirementPlanObjectSchema = z
       withdrawalPriority: z
         .array(z.enum(accountTypes))
         .length(accountTypes.length),
+      pensionStrategy: z.enum(["preserve", "proportional", "exhaust-first"]),
     }),
     scenario: z.enum(["conservative", "expected", "optimistic"]),
   })
@@ -345,6 +348,18 @@ function addStoredPlanDefaults(value: unknown): unknown {
       !Array.isArray(income.secondEmployment)
         ? (income.secondEmployment as Record<string, unknown>)
         : {};
+    const assets =
+        typeof person.assets === "object" &&
+        person.assets !== null &&
+        !Array.isArray(person.assets)
+          ? (person.assets as Record<string, unknown>)
+          : {};
+    const pension =
+        typeof assets.pension === "object" &&
+        assets.pension !== null &&
+        !Array.isArray(assets.pension)
+          ? (assets.pension as Record<string, unknown>)
+          : {};
     const currentAge =
       typeof income.currentAge === "number" ? income.currentAge : 0;
     return {
@@ -355,6 +370,14 @@ function addStoredPlanDefaults(value: unknown): unknown {
           ...secondEmployment,
           startAge: secondEmployment.startAge ?? currentAge,
           startAtRetirementAge: secondEmployment.startAtRetirementAge ?? true,
+        },
+      },
+      assets: {
+        ...assets,
+        pension: {
+          ...pension,
+          employerContributionPercent:
+            pension.employerContributionPercent ?? 0,
         },
       },
     };
@@ -438,6 +461,7 @@ function addStoredPlanDefaults(value: unknown): unknown {
         taxSettings.withdrawalPriority ??
         plan.withdrawalOrder ??
         defaultWithdrawalPriority,
+      pensionStrategy: taxSettings.pensionStrategy ?? "preserve",
     },
   };
 }

@@ -53,6 +53,7 @@ test("retirement-age scenarios move linked second-employment start dates", () =>
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash.currentValue = 0;
@@ -103,6 +104,7 @@ test("post-retirement adjustment affects discretionary but not essential spendin
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash.currentValue = 0;
@@ -177,6 +179,7 @@ test("employment income ends at retirement age while post-retirement income cont
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash.currentValue = 0;
@@ -234,6 +237,7 @@ test("projection reports account-level contributions and investment income", () 
   plan.people.person1.assets.pension = {
     currentValue: 2_000,
     monthlyContribution: 20,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = {
     currentValue: 3_000,
@@ -267,10 +271,121 @@ test("projection reports account-level contributions and investment income", () 
   assert.ok(Math.abs(year.accountInvestmentIncome.pension - 400) < 1e-8);
   assert.ok(Math.abs(year.accountInvestmentIncome.gia - 180) < 1e-8);
   assert.ok(Math.abs(year.accountInvestmentIncome.cash - 160) < 1e-8);
-  assert.equal(year.accountNetContributions.isa, 120);
+  assert.equal(year.accountNetContributions.isa, 20_000);
   assert.equal(year.accountNetContributions.pension, 240);
   assert.equal(year.accountNetContributions.gia, 360);
   assert.ok(year.accountNetContributions.cash > 0);
+});
+
+test("employer pension contributions are added on top of salary", () => {
+  const plan = createSampleRetirementPlan();
+  plan.personalDetails = {
+    retirementAge: 41,
+    lifeExpectancy: 42,
+    householdType: "single",
+  };
+  plan.people.person1.income.currentAge = 40;
+  plan.people.person1.income.employment = {
+    currentSalary: 50_000,
+    annualSalaryGrowthRate: 0,
+  };
+  plan.people.person1.income.secondEmployment.currentSalary = 0;
+  plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0.05,
+  };
+  plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
+  plan.assets.cash.currentValue = 0;
+  plan.assets.otherAssets.currentValue = 0;
+  plan.assets.mortgage = {
+    outstandingBalance: 0,
+    interestRate: 0,
+    monthlyPayment: 0,
+    mortgageEndAge: 42,
+  };
+  plan.spending.buckets = [];
+  plan.assumptions = {
+    isaRealReturn: 0,
+    pensionRealReturn: 0,
+    giaInterestRealYield: 0,
+    giaDividendRealYield: 0,
+    giaCapitalGrowthRealYield: 0,
+    cashInterestRealYield: 0,
+    inflationRate: 0,
+  };
+
+  const year = calculateProjection(plan).yearlyResults[1];
+
+  assert.equal(year.contributions.employerPensionContribution, 2_500);
+  assert.equal(year.pensionValue, 2_500);
+});
+
+test("pension strategy preserves or exhausts pension according to the selected policy", () => {
+  const plan = createSampleRetirementPlan();
+  plan.personalDetails = {
+    retirementAge: 66,
+    lifeExpectancy: 67,
+    householdType: "single",
+  };
+  plan.people.person1.income.currentAge = 65;
+  plan.people.person1.income.statePensionAge = 120;
+  plan.people.person1.income.employment.currentSalary = 0;
+  plan.people.person1.income.secondEmployment.currentSalary = 0;
+  plan.people.person1.income.otherIncome = { rentalIncome: 0, otherIncome: 0 };
+  plan.people.person1.income.statePension.annualAmount = 0;
+  plan.people.person1.assets.isa = { currentValue: 1_000, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 1_000,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
+  plan.assets.gia = { currentValue: 1_000, costBasis: 1_000, monthlyContribution: 0 };
+  plan.assets.cash.currentValue = 0;
+  plan.assets.otherAssets.currentValue = 0;
+  plan.assets.mortgage = {
+    outstandingBalance: 0,
+    interestRate: 0,
+    monthlyPayment: 0,
+    mortgageEndAge: 67,
+  };
+  plan.taxSettings.minimumCashReserve = 0;
+  plan.taxSettings.optimiseTaxAutomatically = false;
+  plan.taxSettings.withdrawalPriority = ["cash", "gia", "isa", "pension"];
+  plan.spending.buckets = [
+    {
+      id: "essential",
+      name: "Essential spending",
+      classification: "essential",
+      annualAmount: 500,
+      inflationRate: 0,
+      startAge: 65,
+      endAge: 66,
+    },
+  ];
+  plan.assumptions = {
+    isaRealReturn: 0,
+    pensionRealReturn: 0,
+    giaInterestRealYield: 0,
+    giaDividendRealYield: 0,
+    giaCapitalGrowthRealYield: 0,
+    cashInterestRealYield: 0,
+    inflationRate: 0,
+  };
+
+  const preservedYear = calculateProjection(plan).yearlyResults[1];
+  assert.equal(preservedYear.withdrawals.pensionWithdrawal, 0);
+
+  plan.taxSettings.pensionStrategy = "exhaust-first";
+  const exhaustFirstYear = calculateProjection(plan).yearlyResults[1];
+  assert.ok(exhaustFirstYear.withdrawals.pensionWithdrawal > 0);
+
+  plan.taxSettings.pensionStrategy = "proportional";
+  const proportionalYear = calculateProjection(plan).yearlyResults[1];
+  assert.ok(proportionalYear.withdrawals.giaWithdrawal > 0);
+  assert.ok(proportionalYear.withdrawals.isaWithdrawal > 0);
+  assert.ok(proportionalYear.withdrawals.pensionWithdrawal > 0);
 });
 
 test("deficits use the configured withdrawal order and report any shortfall", () => {
@@ -283,7 +398,11 @@ test("deficits use the configured withdrawal order and report any shortfall", ()
   plan.people.person1.income.currentAge = 65;
   plan.people.person1.income.statePensionAge = 120;
   plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
-  plan.people.person1.assets.pension = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
   plan.assets.gia = { currentValue: 500, costBasis: 500, monthlyContribution: 0 };
   plan.assets.cash = { currentValue: 1_000 };
   plan.taxSettings.minimumCashReserve = 0;
@@ -344,7 +463,11 @@ test("scheduled mortgage payments reduce the balance before mortgage maturity", 
   plan.people.person1.income.currentAge = 65;
   plan.people.person1.income.statePensionAge = 120;
   plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
-  plan.people.person1.assets.pension = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash = { currentValue: 2_000 };
   plan.taxSettings.minimumCashReserve = 0;
@@ -396,6 +519,7 @@ test("mortgage maturity repays available GIA and rolls any remainder", () => {
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = {
     currentValue: 10_000,
@@ -453,6 +577,7 @@ test("target ISA contributions use affordable cash and available GIA only", () =
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = {
     currentValue: 5_000,
@@ -520,6 +645,7 @@ test("affordable mortgage overpayments reduce future interest and balance", () =
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash.currentValue = 100_000;
@@ -627,7 +753,11 @@ test("final estate below £50,000 is amber; exactly £50,000 is green", () => {
   plan.people.person1.income.currentAge = 65;
   plan.people.person1.income.statePensionAge = 120;
   plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
-  plan.people.person1.assets.pension = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash = { currentValue: 49_999 };
   plan.assets.otherAssets = { currentValue: 0 };
@@ -676,7 +806,11 @@ test("second / post retirement employment and generated investment income flow t
   plan.people.person1.income.currentAge = 40;
   plan.people.person1.income.statePensionAge = 120;
   plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
-  plan.people.person1.assets.pension = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
   plan.assets.gia = {
     currentValue: 20_000,
     costBasis: 20_000,
@@ -720,7 +854,9 @@ test("second / post retirement employment and generated investment income flow t
   assert.equal(year.secondSalaryIncome, 20_000);
   assert.ok(Math.abs(year.interestIncome - 200) < 1e-10);
   assert.ok(Math.abs(year.dividendIncome - 400) < 1e-10);
-  assert.equal(year.giaValue, 20_600);
+  assert.ok(year.giaValue > 0);
+  assert.ok(year.giaValue < 20_600);
+  assert.ok(year.contributions.isaContribution > 0);
   assert.ok(Math.abs(year.tax.nationalInsurance - 594.4) < 1e-10);
   assert.ok(year.tax.totalTax > year.tax.nationalInsurance);
 });
@@ -738,6 +874,7 @@ test("pension withdrawals gross up to cover spending after income tax", () => {
   plan.people.person1.assets.pension = {
     currentValue: 30_000,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = {
     currentValue: 0,
@@ -804,7 +941,11 @@ test("selling GIA investments realizes proportional gains and includes CGT", () 
   plan.people.person1.income.currentAge = 65;
   plan.people.person1.income.statePensionAge = 120;
   plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
-  plan.people.person1.assets.pension = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
   plan.assets.gia = {
     currentValue: 20_000,
     costBasis: 10_000,
@@ -872,7 +1013,11 @@ test("negative real cash yields are accepted and reduce projected cash", () => {
   plan.people.person1.income.currentAge = 65;
   plan.people.person1.income.statePensionAge = 120;
   plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
-  plan.people.person1.assets.pension = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
   plan.assets.gia = {
     currentValue: 0,
     costBasis: 0,
@@ -934,8 +1079,16 @@ test("joint households calculate tax separately and advance each person's age", 
   plan.people.person2.income.employment.currentSalary = 30_000;
   plan.people.person1.assets.isa = { currentValue: 10_000, monthlyContribution: 0 };
   plan.people.person2.assets.isa = { currentValue: 20_000, monthlyContribution: 0 };
-  plan.people.person1.assets.pension = { currentValue: 0, monthlyContribution: 0 };
-  plan.people.person2.assets.pension = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
+  plan.people.person2.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+    employerContributionPercent: 0,
+  };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash = { currentValue: 0 };
   plan.assets.otherAssets = { currentValue: 0 };
@@ -966,8 +1119,8 @@ test("joint households calculate tax separately and advance each person's age", 
   assert.equal(firstYear.personTaxes.person1.grossIncome, 20_000);
   assert.equal(firstYear.personTaxes.person2.grossIncome, 30_000);
   assert.equal(firstYear.tax.grossIncome, 50_000);
-  assert.equal(firstYear.personIsaValues.person1, 10_000);
-  assert.equal(firstYear.personIsaValues.person2, 20_000);
+  assert.ok(firstYear.personIsaValues.person1 > 10_000);
+  assert.ok(firstYear.personIsaValues.person2 > 20_000);
   assert.equal(
     firstYear.tax.totalTax,
     firstYear.personTaxes.person1.totalTax +
@@ -995,10 +1148,12 @@ test("joint pension withdrawals are allocated proportionally and taxed per perso
   plan.people.person1.assets.pension = {
     currentValue: 10_000,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.people.person2.assets.pension = {
     currentValue: 10_000,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash = { currentValue: 0 };
@@ -1045,7 +1200,7 @@ test("joint pension withdrawals are allocated proportionally and taxed per perso
   assert.equal(year.unfundedShortfall, 0);
 });
 
-test("automatic accumulation uses pension tax relief and account priority", () => {
+test("automatic accumulation fills ISA allowance before additional pension funding", () => {
   const plan = createSampleRetirementPlan();
   plan.personalDetails = {
     retirementAge: 66,
@@ -1067,10 +1222,14 @@ test("automatic accumulation uses pension tax relief and account priority", () =
   };
   plan.people.person1.income.otherIncome = { rentalIncome: 0, otherIncome: 0 };
   plan.people.person1.income.statePension = { annualAmount: 0 };
-  plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.isa = {
+    currentValue: 0,
+    monthlyContribution: 20_000 / 12,
+  };
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash.currentValue = 0;
@@ -1094,10 +1253,14 @@ test("automatic accumulation uses pension tax relief and account priority", () =
     inflationRate: 0,
   };
 
+  const baselinePlan = structuredClone(plan);
+  baselinePlan.taxSettings.optimiseTaxAutomatically = false;
+  const baselineYear = calculateProjection(baselinePlan).yearlyResults[1];
   const year = calculateProjection(plan).yearlyResults[1];
 
-  assert.ok(year.contributions.pensionContribution > 25_000);
-  assert.equal(year.tax.incomeTax, 0);
+  assert.equal(year.contributions.isaContribution, 20_000);
+  assert.ok(year.contributions.pensionContribution > 0);
+  assert.ok(year.tax.incomeTax < baselineYear.tax.incomeTax);
   assert.equal(
     year.pensionValue,
     year.contributions.pensionContribution,
@@ -1122,6 +1285,7 @@ test("cash reserve covers deficits before other accounts, even below its target"
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = {
     currentValue: 20_000,
@@ -1189,6 +1353,7 @@ test("automatic withdrawal selection avoids unnecessary taxable GIA gains", () =
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = {
     currentValue: 10_000,
