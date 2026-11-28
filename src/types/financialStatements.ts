@@ -100,7 +100,6 @@ export interface AccountMovement {
   account: FinancialAccount;
   openingBalance: number | null;
   contributions: number | null;
-  targetContribution?: number;
   mortgageGIARepayment?: number;
   withdrawals: number | null;
   investmentGrowth: number | null;
@@ -133,6 +132,7 @@ export interface NetWorthReconciliation {
   spending: number;
   mortgageInterest: number;
   unfundedShortfall: number;
+  unpaidMortgagePayment: number;
   closingNetWorth: number;
   unreconciledDifference: number;
   isReconciled: boolean;
@@ -145,7 +145,11 @@ export interface CashflowWaterfall {
   plannedSpending: number;
   mortgagePayments: number;
   netSurplusDeficit: number;
-  netAccountMovement: number;
+  accountWithdrawals: number;
+  additionalPensionFunding: number;
+  accountContributions: number;
+  unfundedCosts: number;
+  closingDifference: number;
 }
 
 export interface AnnualStatement {

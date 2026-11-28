@@ -11,39 +11,15 @@ import { buildAccountMovements, buildPensionAnalysis } from "./buildAccountMovem
 import { buildBalanceSheet } from "./buildBalanceSheet";
 import { buildProfitLossStatement } from "./buildProfitLossStatement";
 
-function getNetAccountContributions(year: ProjectionYear): number {
-  return Object.values(year.accountNetContributions).reduce(
-    (total, amount) => total + amount,
-    0,
-  );
-}
-
-function buildReconciliation(
-  openingYear: ProjectionYear,
-  year: ProjectionYear,
-): NetWorthReconciliation {
-  const income =
-    year.salaryIncome +
-    year.secondSalaryIncome +
-    year.rentalIncome +
-    year.otherIncome +
-    year.statePensionIncome;
+function buildReconciliation(year: ProjectionYear): NetWorthReconciliation {
+  const income = year.externalIncome;
   const taxes = year.tax.totalTax;
   const employerContributions =
     year.contributions.employerPensionContribution;
-  const expectedClosingNetWorth =
-    openingYear.netWorth +
-    income +
-    year.investmentGrowth +
-    employerContributions -
-    taxes -
-    year.spending -
-    year.mortgageInterest +
-    year.unfundedShortfall;
-  const unreconciledDifference = year.netWorth - expectedClosingNetWorth;
+  const unreconciledDifference = year.reconciliation.netWorthDifference;
 
   return {
-    openingNetWorth: openingYear.netWorth,
+    openingNetWorth: year.reconciliation.openingNetWorth,
     income,
     investmentGrowth: year.investmentGrowth,
     employerContributions,
@@ -51,28 +27,28 @@ function buildReconciliation(
     spending: year.spending,
     mortgageInterest: year.mortgageInterest,
     unfundedShortfall: year.unfundedShortfall,
+    unpaidMortgagePayment: year.unpaidMortgagePayment,
     closingNetWorth: year.netWorth,
     unreconciledDifference,
-    isReconciled: Math.abs(unreconciledDifference) <= 0.01,
+    isReconciled: year.reconciliation.isReconciled,
   };
 }
 
 function findYear(
   projection: ProjectionResult,
   age: number,
-): { year: ProjectionYear; openingYear: ProjectionYear } {
+): ProjectionYear {
   const index = projection.yearlyResults.findIndex((year) => year.age === age);
   if (index < 0) {
     throw new RangeError(`No projection results are available for age ${age}.`);
   }
 
   const year = projection.yearlyResults[index];
-  const openingYear = projection.yearlyResults[Math.max(0, index - 1)];
-  if (!year || !openingYear) {
+  if (!year) {
     throw new Error(`Projection results are incomplete for age ${age}.`);
   }
 
-  return { year, openingYear };
+  return year;
 }
 
 export function buildAnnualStatement(
@@ -80,10 +56,9 @@ export function buildAnnualStatement(
   plan: RetirementPlan,
   age: number,
 ): AnnualStatement {
-  const { year, openingYear } = findYear(projection, age);
-  const balanceSheet = buildBalanceSheet(openingYear, year, plan);
-  const accountMovements = buildAccountMovements(openingYear, year);
-  const netAccountMovement = getNetAccountContributions(year);
+  const year = findYear(projection, age);
+  const balanceSheet = buildBalanceSheet(year, plan);
+  const accountMovements = buildAccountMovements(year);
 
   return {
     age: year.age,
@@ -93,16 +68,20 @@ export function buildAnnualStatement(
     profitLoss: buildProfitLossStatement(year, plan),
     balanceSheet,
     accountMovements,
-    pensionAnalysis: buildPensionAnalysis(openingYear, year),
-    reconciliation: buildReconciliation(openingYear, year),
+    pensionAnalysis: buildPensionAnalysis(year),
+    reconciliation: buildReconciliation(year),
     cashflowWaterfall: {
-      grossIncome: year.totalIncome,
+      grossIncome: year.externalIncome,
       tax: year.tax.totalTax,
-      netIncome: year.totalIncome - year.tax.totalTax,
+      netIncome: year.externalIncome - year.tax.totalTax,
       plannedSpending: year.spending,
-      mortgagePayments: year.mortgagePayment,
-      netSurplusDeficit: year.netCashflow,
-      netAccountMovement,
+      mortgagePayments: year.totalMortgagePayments,
+      netSurplusDeficit: year.operatingCashflow,
+      accountWithdrawals: year.totalAccountWithdrawals,
+      additionalPensionFunding: year.additionalPensionFunding,
+      accountContributions: year.totalAccountContributions,
+      unfundedCosts: year.unfundedCosts,
+      closingDifference: year.reconciliation.cashflowDifference,
     },
   };
 }

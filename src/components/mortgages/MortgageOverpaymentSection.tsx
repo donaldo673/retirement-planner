@@ -49,8 +49,7 @@ export function MortgageOverpaymentSection({
         </h3>
         <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
           Set an annual target; the projection only overpays from surplus funds
-          remaining after spending, mortgage payments, and the target ISA
-          contribution.
+          remaining after spending, mortgage payments, and cash reserve funding.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -94,7 +93,7 @@ export function MortgageOverpaymentSection({
       <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
         The payoff estimate assumes the target is affordable each year. The
         retirement projection limits overpayments to the surplus actually
-        available after planned spending and contributions.
+        available after planned spending, mortgage payments, and cash reserve funding.
       </p>
     </section>
   );

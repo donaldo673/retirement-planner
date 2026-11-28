@@ -9,9 +9,9 @@ export function transformCashflowData(
     .filter((year) => year.age >= retirementAge)
     .map((year) => ({
       age: year.age,
-      income: year.totalIncome,
+      income: year.externalIncome,
       tax: year.tax.totalTax,
-      spending: year.spending + year.mortgagePayment,
-      netCashflow: year.netCashflow,
+      spending: year.spending + year.totalMortgagePayments,
+      netCashflow: year.operatingCashflow,
     }));
 }

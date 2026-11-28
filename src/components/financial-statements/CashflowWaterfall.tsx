@@ -26,9 +26,29 @@ export function CashflowWaterfall({
       tone: "total",
     },
     {
-      label: "Net account contributions / (withdrawals)",
-      amount: waterfall.netAccountMovement,
+      label: "Account withdrawals",
+      amount: waterfall.accountWithdrawals,
+      tone: "income",
+    },
+    {
+      label: "Additional pension funding",
+      amount: waterfall.additionalPensionFunding,
+      tone: "income",
+    },
+    {
+      label: "Account contributions",
+      amount: -waterfall.accountContributions,
+      tone: "outflow",
+    },
+    {
+      label: "Unfunded costs",
+      amount: waterfall.unfundedCosts,
       tone: "movement",
+    },
+    {
+      label: "Reconciliation difference",
+      amount: waterfall.closingDifference,
+      tone: "total",
     },
   ] as const;
 
@@ -77,9 +97,8 @@ export function CashflowWaterfall({
         ))}
       </ol>
       <p className="mt-3 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-        Net account movement is the projection&apos;s combined contributions
-        minus withdrawals; it can differ from net cashflow when portfolio
-        withdrawals fund spending.
+        Unfunded costs are shown separately, not as income. Unpaid mortgage
+        payments remain in the outstanding mortgage balance.
       </p>
     </section>
   );

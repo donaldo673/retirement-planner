@@ -1,38 +1,11 @@
-import { calculateMarginalEmploymentTaxRates } from "../calculations/uk-tax";
 import type {
-  AnnualPersonIncome,
-  PersonKey,
   ProjectionYear,
   RetirementPlan,
-  TaxInputs,
 } from "@/types/retirement";
 import type {
   ProfitLossStatement,
   StatementLineItem,
 } from "@/types/financialStatements";
-
-function createTaxInputs(
-  year: ProjectionYear,
-  income: AnnualPersonIncome,
-  plan: RetirementPlan,
-  person: PersonKey,
-): TaxInputs {
-  return {
-    taxYear: year.taxYear,
-    inflationRate: plan.assumptions.inflationRate,
-    jurisdiction: plan.taxSettings.jurisdiction,
-    age: income.age,
-    statePensionAge: plan.people[person].income.statePensionAge,
-    employmentIncomes: [income.salaryIncome, income.secondSalaryIncome],
-    rentalProfit: income.rentalIncome,
-    otherTaxableIncome: income.otherIncomeAmount,
-    pensionIncome: income.pensionDrawdownIncome,
-    statePensionIncome: income.statePensionIncome,
-    savingsInterest: Math.max(0, income.interestIncome),
-    dividendIncome: Math.max(0, income.dividendIncome),
-    capitalGains: income.realizedCapitalGains,
-  };
-}
 
 function incomeTaxSources(year: ProjectionYear): StatementLineItem[] {
   return [
@@ -69,10 +42,11 @@ export function buildProfitLossStatement(
           )
           .map((person) => ({
             person,
-            rate: calculateMarginalEmploymentTaxRates(
-              createTaxInputs(year, year.personIncomes[person], plan, person),
-            ).combined,
-          }));
+            rates: year.personMarginalTaxRates[person],
+          }))
+          .flatMap(({ person, rates }) =>
+            rates ? [{ person, rate: rates.combined }] : [],
+          );
   const taxFreeCash = year.withdrawals.cashWithdrawal;
   const taxFreeIsa = year.withdrawals.isaWithdrawal;
   const incomeTaxSourcesBreakdown = incomeTaxSources(year);
@@ -91,7 +65,7 @@ export function buildProfitLossStatement(
       interestIncome: year.interestIncome,
       dividendIncome: year.dividendIncome,
       otherTaxableIncome: year.otherIncome,
-      grossIncome: year.totalIncome,
+      grossIncome: year.externalIncome,
       taxableIncomeTotal: year.tax.grossIncome,
       unsupportedSources: [
         "Bonus income",
@@ -127,15 +101,15 @@ export function buildProfitLossStatement(
     },
     spending: {
       plannedSpending: year.spending,
-      mortgagePayments: year.mortgagePayment,
-      totalSpending: year.spending + year.mortgagePayment,
+      mortgagePayments: year.totalMortgagePayments,
+      totalSpending: year.spending + year.totalMortgagePayments,
       categoryBreakdown: null,
     },
-    grossIncome: year.totalIncome,
-    netSurplusDeficit: year.netCashflow,
+    grossIncome: year.externalIncome,
+    netSurplusDeficit: year.operatingCashflow,
     unfundedShortfall: year.unfundedShortfall,
     notes: [
-      "The projection reports planned spending as one total and does not expose individual spending-category amounts.",
+      "Individual spending categories are shown in the annual waterfall.",
       "Dividend tax is included in income tax by the existing tax model and is not reported separately.",
       "The model does not separately identify bonus, defined benefit pension, annuity, or tax-free pension lump-sum income.",
       "Cash and ISA withdrawals are capital withdrawals, not additional taxable income. GIA disposal proceeds are shown separately; realized gains are reported in the tax calculation.",

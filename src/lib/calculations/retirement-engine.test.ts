@@ -39,9 +39,37 @@ test("annual waterfalls reconcile wealth and surplus or deficit across the proje
     for (const [index, year] of projection.yearlyResults.entries()) {
       const openingYear = projection.yearlyResults[Math.max(0, index - 1)];
       assert.ok(openingYear);
+      assert.equal(year.reconciliation.isReconciled, true);
+      for (const account of ["cash", "gia", "isa", "pension"] as const) {
+        assert.equal(year.openingBalances[account], openingYear.closingBalances[account]);
+        assert.ok(
+          Math.abs(
+            year.openingBalances[account] +
+              year.accountInvestmentIncome[account] +
+              year.accountContributions[account] -
+              year.accountWithdrawals[account] -
+              year.closingBalances[account],
+          ) < 0.01,
+          `${account} did not reconcile at age ${year.age}`,
+        );
+      }
+      const sumAccounts = (amounts: typeof year.accountWithdrawals) =>
+        amounts.cash + amounts.gia + amounts.isa + amounts.pension;
+      assert.ok(Math.abs(
+        year.externalIncome + year.contributions.employerPensionContribution +
+          sumAccounts(year.accountWithdrawals) + year.unfundedShortfall -
+          year.unpaidMortgagePayment -
+          year.tax.totalTax - year.spending - year.totalMortgagePayments -
+          sumAccounts(year.accountContributions),
+      ) < 0.01);
+      assert.ok(Math.abs(
+        year.reconciliation.openingAssets + year.investmentGrowth +
+          year.externalIncome + year.contributions.employerPensionContribution +
+          year.unfundedShortfall - year.unpaidMortgagePayment - year.tax.totalTax - year.spending -
+          year.totalMortgagePayments - year.reconciliation.closingAssets,
+      ) < 0.01);
       const waterfall = buildAnnualWaterfalls(
         year,
-        openingYear,
         plan,
         projection.effectiveAssumptions,
       );
@@ -64,6 +92,118 @@ test("annual waterfalls reconcile wealth and surplus or deficit across the proje
       );
     }
   }
+});
+
+function ledgerTestPlan() {
+  const plan = createSampleRetirementPlan();
+  plan.personalDetails = { retirementAge: 41, lifeExpectancy: 42, householdType: "single" };
+  plan.people.person1.income.currentAge = 40;
+  plan.people.person1.income.statePensionAge = 120;
+  plan.people.person1.income.employment = { currentSalary: 0, annualSalaryGrowthRate: 0 };
+  plan.people.person1.income.secondEmployment.currentSalary = 0;
+  plan.people.person1.income.otherIncome = { rentalIncome: 0, otherIncome: 0 };
+  plan.people.person1.income.statePension.annualAmount = 0;
+  plan.people.person1.assets.isa.currentValue = 0;
+  plan.people.person1.assets.pension.currentValue = 0;
+  plan.people.person1.assets.pension.employerContributionPercent = 0;
+  plan.assets.gia.currentValue = 0;
+  plan.assets.gia.costBasis = 0;
+  plan.assets.cash.currentValue = 0;
+  plan.assets.otherAssets.currentValue = 0;
+  plan.assets.mortgage = {
+    outstandingBalance: 0, interestRate: 0, monthlyPayment: 0, mortgageEndAge: 42,
+  };
+  plan.spending.buckets = [];
+  plan.taxSettings.minimumCashReserve = 0;
+  plan.taxSettings.optimiseTaxAutomatically = false;
+  plan.taxSettings.withdrawalPriority = ["cash", "gia", "pension", "isa"];
+  plan.assumptions = {
+    isaRealReturn: 0, pensionRealReturn: 0, giaInterestRealYield: 0,
+    giaDividendRealYield: 0, giaCapitalGrowthRealYield: 0,
+    cashInterestRealYield: 0, inflationRate: 0,
+  };
+  return plan;
+}
+
+test("withdrawals use pension basic-rate headroom before ISA, then pension and cash reserve", () => {
+  const plan = ledgerTestPlan();
+  plan.people.person1.income.employment.currentSalary = 40_000;
+  plan.people.person1.assets.pension.currentValue = 100_000;
+  plan.people.person1.assets.isa.currentValue = 100_000;
+  plan.spending.buckets = [{
+    id: "spending", name: "Spending", classification: "essential",
+    annualAmount: 75_000, inflationRate: 0, startAge: 40, endAge: 40,
+  }];
+  const year = calculateProjection(plan).yearlyResults[1];
+  assert.ok(Math.abs(year.withdrawals.pensionWithdrawal - 10_270) < 0.01);
+  assert.ok(year.withdrawals.isaWithdrawal > 0);
+  assert.equal(year.reconciliation.isReconciled, true);
+
+  plan.people.person1.income.employment.currentSalary = 0;
+  plan.people.person1.assets.isa.currentValue = 0;
+  plan.assets.cash.currentValue = 10_000;
+  plan.taxSettings.minimumCashReserve = 10_000;
+  plan.spending.buckets[0].annualAmount = 200_000;
+  const exhausted = calculateProjection(plan).yearlyResults[1];
+  assert.equal(exhausted.withdrawals.pensionWithdrawal, 100_000);
+  assert.equal(exhausted.withdrawals.cashWithdrawal, 10_000);
+  assert.ok(exhausted.unfundedShortfall > 0);
+  assert.equal(exhausted.reconciliation.isReconciled, true);
+});
+
+test("pension percentage contributions respect the standard and tapered annual allowances", () => {
+  const plan = ledgerTestPlan();
+  plan.people.person1.assets.pension.employerContributionPercent = 1;
+  for (const [salary, expected] of [
+    [190_000, 60_000],
+    [250_000, 130_000 / 3],
+    [350_000, 10_000],
+  ] as const) {
+    plan.people.person1.income.employment.currentSalary = salary;
+    const year = calculateProjection(plan).yearlyResults[1];
+    assert.ok(
+      Math.abs(year.contributions.pensionContribution - expected) < 0.01,
+      `Unexpected pension contribution for salary ${salary}`,
+    );
+    assert.equal(year.reconciliation.isReconciled, true);
+  }
+});
+
+test("joint surplus uses each ISA allowance before the GIA", () => {
+  const plan = ledgerTestPlan();
+  plan.personalDetails.householdType = "joint";
+  plan.people.person1.income.employment.currentSalary = 150_000;
+  plan.people.person2.income.currentAge = 40;
+  plan.people.person2.income.employment.currentSalary = 0;
+  plan.people.person2.income.secondEmployment.currentSalary = 0;
+  plan.people.person2.income.otherIncome = { rentalIncome: 0, otherIncome: 0 };
+  plan.people.person2.income.statePension.annualAmount = 0;
+  plan.people.person2.assets.pension.employerContributionPercent = 0;
+
+  const year = calculateProjection(plan).yearlyResults[1];
+  assert.equal(year.contributions.byPerson.person1.isaContribution, 20_000);
+  assert.equal(year.contributions.byPerson.person2.isaContribution, 20_000);
+  assert.ok(year.contributions.giaContribution > 0);
+  assert.equal(year.reconciliation.isReconciled, true);
+});
+
+test("unfunded mortgage payments remain liabilities rather than reducing debt", () => {
+  const plan = ledgerTestPlan();
+  plan.assets.mortgage = {
+    outstandingBalance: 10_000, interestRate: 0, monthlyPayment: 100, mortgageEndAge: 42,
+  };
+  const year = calculateProjection(plan).yearlyResults[1];
+  assert.equal(year.unfundedShortfall, 1_200);
+  assert.equal(year.unpaidMortgagePayment, 1_200);
+  assert.equal(year.mortgagePayment, 0);
+  assert.equal(year.mortgageBalance, 10_000);
+  assert.equal(year.netWorth, -10_000);
+  assert.equal(year.reconciliation.isReconciled, true);
+  const waterfall = buildAnnualWaterfalls(
+    year, plan, plan.assumptions,
+  );
+  assert.ok(Math.abs(waterfall.flowReconciliationDifference) < 0.01);
+  assert.ok(Math.abs(waterfall.wealthReconciliationDifference) < 0.01);
 });
 
 test("retirement-age scenarios move linked second-employment start dates", () => {
@@ -308,12 +448,12 @@ test("projection reports account-level contributions and investment income", () 
 
   assert.ok(Math.abs(year.accountInvestmentIncome.isa - 100) < 1e-8);
   assert.ok(Math.abs(year.accountInvestmentIncome.pension - 400) < 1e-8);
-  assert.ok(Math.abs(year.accountInvestmentIncome.gia - 180) < 1e-8);
-  assert.ok(Math.abs(year.accountInvestmentIncome.cash - 160) < 1e-8);
+  assert.ok(Math.abs(year.accountInvestmentIncome.gia - 90) < 1e-8);
+  assert.equal(year.accountInvestmentIncome.cash, 0);
   assert.equal(year.accountNetContributions.isa, 20_000);
-  assert.equal(year.accountNetContributions.pension, 240);
-  assert.equal(year.accountNetContributions.gia, 360);
-  assert.ok(year.accountNetContributions.cash > 0);
+  assert.equal(year.accountNetContributions.pension, 0);
+  assert.ok(year.accountNetContributions.gia > 0);
+  assert.equal(year.accountNetContributions.cash, 0);
 });
 
 test("employer pension contributions are added on top of salary", () => {
@@ -594,7 +734,7 @@ test("mortgage maturity repays available GIA and rolls any remainder", () => {
   assert.ok(years[3].mortgageBalance > years[2].mortgageBalance);
 });
 
-test("target ISA contributions use affordable cash and available GIA only", () => {
+test("ISA contributions use surplus without selling existing GIA assets", () => {
   const plan = createSampleRetirementPlan();
   plan.personalDetails = {
     retirementAge: 41,
@@ -656,9 +796,8 @@ test("target ISA contributions use affordable cash and available GIA only", () =
 
   const year = calculateProjection(plan).yearlyResults[1];
 
-  assert.equal(year.targetIsaContribution, 12_000);
-  assert.ok(Math.abs(year.contributions.isaContribution - 5_100) < 0.01);
-  assert.equal(year.withdrawals.giaWithdrawal, 5_000);
+  assert.ok(Math.abs(year.contributions.isaContribution - 100) < 0.01);
+  assert.equal(year.withdrawals.giaWithdrawal, 0);
   assert.equal(year.unfundedShortfall, 0);
 });
 
@@ -894,7 +1033,7 @@ test("second / post retirement employment and generated investment income flow t
   assert.ok(Math.abs(year.interestIncome - 200) < 1e-10);
   assert.ok(Math.abs(year.dividendIncome - 400) < 1e-10);
   assert.ok(year.giaValue > 0);
-  assert.ok(year.giaValue < 20_600);
+  assert.equal(year.giaValue, 20_600);
   assert.ok(year.contributions.isaContribution > 0);
   assert.ok(Math.abs(year.tax.nationalInsurance - 594.4) < 1e-10);
   assert.ok(year.tax.totalTax > year.tax.nationalInsurance);
@@ -966,7 +1105,7 @@ test("pension withdrawals gross up to cover spending after income tax", () => {
 
   assert.ok(Math.abs(year.pensionDrawdownIncome - 21_857.5) < 0.01);
   assert.ok(Math.abs(year.tax.incomeTax - 1_857.5) < 0.01);
-  assert.ok(Math.abs(year.netCashflow) < 0.01);
+  assert.ok(Math.abs(year.netCashflow + year.withdrawals.pensionWithdrawal) < 0.01);
   assert.equal(year.unfundedShortfall, 0);
 });
 
@@ -1239,7 +1378,7 @@ test("joint pension withdrawals are allocated proportionally and taxed per perso
   assert.equal(year.unfundedShortfall, 0);
 });
 
-test("automatic accumulation fills ISA allowance before additional pension funding", () => {
+test("surplus fills the ISA before the GIA without adding personal pension contributions", () => {
   const plan = createSampleRetirementPlan();
   plan.personalDetails = {
     retirementAge: 66,
@@ -1298,15 +1437,16 @@ test("automatic accumulation fills ISA allowance before additional pension fundi
   const year = calculateProjection(plan).yearlyResults[1];
 
   assert.equal(year.contributions.isaContribution, 20_000);
-  assert.ok(year.contributions.pensionContribution > 0);
-  assert.ok(year.tax.incomeTax < baselineYear.tax.incomeTax);
-  assert.equal(
-    year.pensionValue,
-    year.contributions.pensionContribution,
-  );
+  assert.equal(year.contributions.pensionContribution, 0);
+  assert.equal(year.tax.incomeTax, baselineYear.tax.incomeTax);
+  assert.ok(year.contributions.giaContribution > 0);
+  plan.taxSettings.accumulationPriority = ["gia", "isa", "pension", "cash"];
+  const giaFirst = calculateProjection(plan).yearlyResults[1];
+  assert.equal(giaFirst.contributions.isaContribution, 0);
+  assert.ok(giaFirst.contributions.giaContribution > 20_000);
 });
 
-test("cash reserve covers deficits before other accounts, even below its target", () => {
+test("cash above reserve is used before GIA while the reserve is kept for last", () => {
   const plan = createSampleRetirementPlan();
   plan.personalDetails = {
     retirementAge: 46,
@@ -1365,10 +1505,16 @@ test("cash reserve covers deficits before other accounts, even below its target"
 
   const year = calculateProjection(plan).yearlyResults[1];
 
-  assert.equal(year.withdrawals.cashWithdrawal, 7_000);
-  assert.equal(year.withdrawals.giaWithdrawal, 0);
-  assert.equal(year.cashValue, 8_000);
+  assert.equal(year.withdrawals.cashWithdrawal, 5_000);
+  assert.equal(year.withdrawals.giaWithdrawal, 2_000);
+  assert.equal(year.cashValue, 10_000);
   assert.equal(year.unfundedShortfall, 0);
+
+  plan.taxSettings.withdrawalPriority = ["gia", "cash", "pension", "isa"];
+  const giaFirst = calculateProjection(plan).yearlyResults[1];
+  assert.equal(giaFirst.withdrawals.giaWithdrawal, 7_000);
+  assert.equal(giaFirst.withdrawals.cashWithdrawal, 0);
+  assert.equal(giaFirst.cashValue, 15_000);
 });
 
 test("automatic withdrawal selection avoids unnecessary taxable GIA gains", () => {

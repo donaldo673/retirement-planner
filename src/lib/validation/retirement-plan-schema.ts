@@ -8,7 +8,7 @@ const nonNegativeRateSchema = z.number().finite().min(0).max(1);
 const accountTypes = ["cash", "gia", "isa", "pension"] as const;
 const spendingClassifications = ["essential", "discretionary"] as const;
 const defaultAccumulationPriority = ["isa", "gia", "pension", "cash"] as const;
-const defaultWithdrawalPriority = ["cash", "gia", "isa", "pension"] as const;
+const defaultWithdrawalPriority = ["cash", "gia", "pension", "isa"] as const;
 
 const defaultMortgageConfiguration = {
   name: "Main residence",
@@ -454,7 +454,7 @@ function addStoredPlanDefaults(value: unknown): unknown {
       ...taxSettings,
       minimumCashReserve: taxSettings.minimumCashReserve ?? 10_000,
       optimiseTaxAutomatically:
-        taxSettings.optimiseTaxAutomatically ?? true,
+        taxSettings.optimiseTaxAutomatically ?? false,
       accumulationPriority:
         taxSettings.accumulationPriority ?? defaultAccumulationPriority,
       withdrawalPriority:

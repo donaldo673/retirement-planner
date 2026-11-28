@@ -23,7 +23,7 @@ export function PensionAnalysis({
             amount: analysis.contributions - analysis.employerContributions,
           },
           {
-            label: "Employer contributions",
+            label: "Additional contributions",
             amount: analysis.employerContributions,
           },
           {

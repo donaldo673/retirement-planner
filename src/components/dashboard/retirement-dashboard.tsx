@@ -858,7 +858,7 @@ function KeyObservations({
 }) {
   const observations = [
     retirementYear
-      ? `At age ${retirementAge}, modelled annual income before tax is ${currencyFormatter.format(retirementYear.totalIncome)}; planned spending is ${currencyFormatter.format(retirementYear.spending)} and the mortgage payment is ${currencyFormatter.format(retirementYear.mortgagePayment)}.`
+      ? `At age ${retirementAge}, modelled external income before tax is ${currencyFormatter.format(retirementYear.externalIncome)}; planned spending is ${currencyFormatter.format(retirementYear.spending)} and mortgage payments are ${currencyFormatter.format(retirementYear.totalMortgagePayments)}.`
       : `No projection year is available at retirement age ${retirementAge}.`,
     retirementYear
       ? `Projected invested assets at age ${retirementAge}: ${currencyFormatter.format(retirementYear.totalInvestedAssets)}.`

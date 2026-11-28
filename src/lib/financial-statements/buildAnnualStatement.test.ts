@@ -12,8 +12,16 @@ test("annual statements map projection years and reconcile modeled net worth", (
     const statement = buildAnnualStatement(projection, plan, year.age);
 
     assert.equal(statement.age, year.age);
-    assert.equal(statement.profitLoss.netSurplusDeficit, year.netCashflow);
+    assert.equal(statement.profitLoss.netSurplusDeficit, year.operatingCashflow);
     assert.equal(statement.balanceSheet.closing.netWorth, year.netWorth);
+    assert.ok(Math.abs(
+      statement.cashflowWaterfall.netSurplusDeficit +
+      statement.cashflowWaterfall.accountWithdrawals +
+      statement.cashflowWaterfall.additionalPensionFunding -
+      statement.cashflowWaterfall.accountContributions +
+      statement.cashflowWaterfall.unfundedCosts -
+      statement.cashflowWaterfall.closingDifference,
+    ) < 0.01);
     assert.ok(
       Math.abs(statement.reconciliation.unreconciledDifference) <= 0.01,
     );

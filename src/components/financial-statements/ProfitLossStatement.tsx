@@ -40,11 +40,6 @@ export function ProfitLossStatement({
               amount: statement.income.statePensionIncome,
             },
             {
-              label: "Private pension drawdown",
-              amount: statement.income.pensionDrawdown,
-              note: "Treated as taxable pension income by the existing model.",
-            },
-            {
               label: "Interest income / (expense)",
               amount: statement.income.interestIncome,
             },
@@ -57,6 +52,11 @@ export function ProfitLossStatement({
               label: "Gross income",
               amount: statement.income.grossIncome,
               emphasis: "subtotal",
+            },
+            {
+              label: "Private pension drawdown",
+              amount: statement.income.pensionDrawdown,
+              note: "A withdrawal, not external cashflow income; included in taxable income.",
             },
             {
               label: "Taxable income total",
@@ -119,8 +119,7 @@ export function ProfitLossStatement({
           ]}
         />
         <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-          The projection does not expose a breakdown into essential,
-          discretionary, travel, healthcare, or other spending categories.
+          Individual spending categories are shown in the annual waterfall.
         </p>
       </StatementPanel>
 

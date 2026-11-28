@@ -258,10 +258,61 @@ export interface AnnualPersonIncome {
   totalIncome: number;
 }
 
-export interface ProjectionYear {
+export interface AnnualLedgerBalances extends AccountProjectionBreakdown {
+  otherAssets: number;
+  mortgage: number;
+}
+
+export interface AnnualLedgerReconciliation {
+  openingAssets: number;
+  closingAssets: number;
+  openingNetWorth: number;
+  closingNetWorth: number;
+  cashflowDifference: number;
+  assetDifference: number;
+  mortgageDifference: number;
+  netWorthDifference: number;
+  accountDifferences: AccountProjectionBreakdown;
+  isReconciled: boolean;
+}
+
+export interface AnnualSpendingItem {
+  name: string;
+  classification: "essential" | "discretionary";
+  amount: number;
+}
+
+export interface AnnualTaxBand {
+  label: string;
+  taxableIncome: number;
+  rate: number;
+  taxDue: number;
+}
+
+export interface AnnualMarginalTaxRates {
+  incomeTax: number;
+  nationalInsurance: number;
+  combined: number;
+}
+
+export interface AnnualCashflowLedger {
   age: number;
   periodStartAge: number;
   taxYear: number;
+
+  openingBalances: AnnualLedgerBalances;
+  closingBalances: AnnualLedgerBalances;
+  accountContributions: AccountProjectionBreakdown;
+  accountWithdrawals: AccountProjectionBreakdown;
+  nominalReturns: AccountProjectionBreakdown;
+  externalIncome: number;
+  additionalPensionFunding: number;
+  totalAccountContributions: number;
+  totalAccountWithdrawals: number;
+  unfundedCosts: number;
+  totalMortgagePayments: number;
+  operatingCashflow: number;
+  reconciliation: AnnualLedgerReconciliation;
 
   salaryIncome: number;
   secondSalaryIncome: number;
@@ -276,19 +327,22 @@ export interface ProjectionYear {
   tax: TaxResult;
   personIncomes: Record<PersonKey, AnnualPersonIncome>;
   personTaxes: Record<PersonKey, TaxResult>;
+  personTaxBands: Record<PersonKey, AnnualTaxBand[]>;
+  personMarginalTaxRates: Record<PersonKey, AnnualMarginalTaxRates | null>;
 
   spending: number;
   essentialSpending: number;
   discretionarySpending: number;
+  spendingItems: AnnualSpendingItem[];
   mortgagePayment: number;
   mortgageInterest: number;
   mortgageOverpayment: number;
   mortgageGIARepayment: number;
   mortgageBalance: number;
-  targetIsaContribution: number;
   contributions: ContributionBreakdown;
   withdrawals: WithdrawalBreakdown;
   unfundedShortfall: number;
+  unpaidMortgagePayment: number;
 
   accountNetContributions: AccountProjectionBreakdown;
   accountInvestmentIncome: AccountProjectionBreakdown;
@@ -307,6 +361,8 @@ export interface ProjectionYear {
   totalInvestedAssets: number;
   netWorth: number;
 }
+
+export type ProjectionYear = AnnualCashflowLedger;
 
 export interface RetirementSummary {
   currentNetWorth: number;

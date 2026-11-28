@@ -101,6 +101,28 @@ function getRules(taxYear: number, inflationRate: number): TaxRules {
   };
 }
 
+export function higherRateThreshold(
+  taxYear: number,
+  inflationRate: number,
+  jurisdiction: TaxJurisdiction,
+): number {
+  const rules = getRules(taxYear, inflationRate);
+  return jurisdiction === "scotland"
+    ? rules.scottishBandLimits[2]
+    : rules.basicRateLimit;
+}
+
+export function pensionAnnualAllowance(
+  thresholdIncome: number,
+  additionalPensionContribution: number,
+): number {
+  if (thresholdIncome <= 200_000) {
+    return 60_000;
+  }
+  const adjustedIncome = thresholdIncome + additionalPensionContribution;
+  return Math.max(10_000, 60_000 - Math.max(0, adjustedIncome - 260_000) / 2);
+}
+
 function getPersonalAllowance(totalIncome: number, rules: TaxRules): number {
   if (totalIncome <= rules.personalAllowanceTaperStarts) {
     return rules.personalAllowance;
