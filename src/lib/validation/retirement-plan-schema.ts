@@ -3,10 +3,12 @@ import { z } from "zod";
 const ageSchema = z.number().int().min(0);
 const moneySchema = z.number().finite().min(0);
 const rateSchema = z.number().finite().min(-1);
+const percentageSchema = z.number().finite().min(0).max(1);
 const nonNegativeRateSchema = z.number().finite().min(0).max(1);
 const accountTypes = ["cash", "gia", "isa", "pension"] as const;
-const defaultAccumulationPriority = ["pension", "isa", "gia", "cash"] as const;
-const defaultWithdrawalPriority = ["cash", "gia", "isa", "pension"] as const;
+const spendingClassifications = ["essential", "discretionary"] as const;
+const defaultAccumulationPriority = ["isa", "gia", "pension", "cash"] as const;
+const defaultWithdrawalPriority = ["cash", "gia", "pension", "isa"] as const;
 
 const defaultMortgageConfiguration = {
   name: "Main residence",
@@ -18,8 +20,8 @@ const defaultMortgageConfiguration = {
   baseRate: 0.0475,
   margin: 0.005,
   futureMortgageRate: 0.0575,
-  monthlyOverpayment: 0,
-  annualLumpSumOverpayment: 0,
+  annualMortgageOverpaymentTarget: 0,
+  endOfTermTreatment: "rollover" as const,
   repaymentType: "repayment" as const,
   repaymentStrategy: "sale-of-property" as const,
   rentalIncome: 0,
@@ -52,8 +54,8 @@ const mortgageConfigurationSchema = z
     baseRate: nonNegativeRateSchema,
     margin: nonNegativeRateSchema,
     futureMortgageRate: nonNegativeRateSchema,
-    monthlyOverpayment: moneySchema,
-    annualLumpSumOverpayment: moneySchema,
+    annualMortgageOverpaymentTarget: moneySchema,
+    endOfTermTreatment: z.enum(["rollover", "repay-from-gia"]),
     repaymentType: z.enum(["repayment", "interest-only"]),
     repaymentStrategy: z.enum([
       "sale-of-property",
@@ -101,12 +103,12 @@ const personIncomeSchema = z.object({
   employment: z.object({
     currentSalary: moneySchema,
     annualSalaryGrowthRate: rateSchema,
-    workUntilAge: ageSchema,
   }),
   secondEmployment: z.object({
     currentSalary: moneySchema,
     annualSalaryGrowthRate: rateSchema,
     startAge: ageSchema,
+    startAtRetirementAge: z.boolean(),
     endAge: ageSchema,
   }),
   otherIncome: z.object({
@@ -126,6 +128,7 @@ const personSchema = z.object({
     pension: z.object({
       currentValue: moneySchema,
       monthlyContribution: moneySchema,
+      employerContributionPercent: percentageSchema,
     }),
   }),
 });
@@ -133,6 +136,7 @@ const personSchema = z.object({
 const spendingBucketSchema = z.object({
   id: z.string().trim().min(1, "Each bucket needs an ID."),
   name: z.string().trim().min(1, "Enter a spending category name."),
+  classification: z.enum(spendingClassifications),
   annualAmount: moneySchema,
   inflationRate: rateSchema,
   startAge: ageSchema,
@@ -143,6 +147,7 @@ const retirementPlanObjectSchema = z
   .object({
     personalDetails: z.object({
       retirementAge: ageSchema,
+      partnerRetirementDelayYears: ageSchema.max(120),
       lifeExpectancy: ageSchema,
       householdType: z.enum(["single", "joint"]),
     }),
@@ -167,7 +172,10 @@ const retirementPlanObjectSchema = z
     }),
     mortgageConfiguration: mortgageConfigurationSchema,
     propertyInformation: propertyInformationSchema,
-    spending: z.object({ buckets: z.array(spendingBucketSchema) }),
+    spending: z.object({
+      buckets: z.array(spendingBucketSchema),
+      discretionarySpendingAdjustmentPercent: z.number().finite().min(70).max(130),
+    }),
     assumptions: z.object({
       isaRealReturn: rateSchema,
       pensionRealReturn: rateSchema,
@@ -184,6 +192,11 @@ const retirementPlanObjectSchema = z
         "wales",
         "northern-ireland",
       ]),
+      usePensionTaxFreeCash: z.boolean(),
+      pensionTaxFreeCashAlreadyTaken: z.object({
+        person1: moneySchema,
+        person2: moneySchema,
+      }),
       minimumCashReserve: moneySchema,
       optimiseTaxAutomatically: z.boolean(),
       accumulationPriority: z
@@ -192,6 +205,7 @@ const retirementPlanObjectSchema = z
       withdrawalPriority: z
         .array(z.enum(accountTypes))
         .length(accountTypes.length),
+      pensionStrategy: z.enum(["preserve", "proportional", "exhaust-first"]),
     }),
     scenario: z.enum(["conservative", "expected", "optimistic"]),
   })
@@ -217,14 +231,6 @@ const retirementPlanObjectSchema = z
     }
 
     for (const [index, person] of people.entries()) {
-      if (person.income.employment.workUntilAge < person.income.currentAge) {
-        context.addIssue({
-          code: "custom",
-          path: ["people", index === 0 ? "person1" : "person2", "income", "employment", "workUntilAge"],
-          message: "Work-until age must be at or after current age.",
-        });
-      }
-
       if (
         person.income.secondEmployment.startAge >
         person.income.secondEmployment.endAge
@@ -238,7 +244,8 @@ const retirementPlanObjectSchema = z
             "secondEmployment",
             "endAge",
           ],
-          message: "Second job end age must be at or after its start age.",
+          message:
+            "Second / post retirement employment end age must be at or after its start age.",
         });
       }
     }
@@ -291,6 +298,139 @@ function addStoredPlanDefaults(value: unknown): unknown {
   }
 
   const plan = value as Record<string, unknown>;
+  const personalDetails =
+    typeof plan.personalDetails === "object" &&
+    plan.personalDetails !== null &&
+    !Array.isArray(plan.personalDetails)
+      ? (plan.personalDetails as Record<string, unknown>)
+      : {};
+  const people =
+    typeof plan.people === "object" &&
+    plan.people !== null &&
+    !Array.isArray(plan.people)
+      ? (plan.people as Record<string, unknown>)
+      : {};
+  const spending =
+    typeof plan.spending === "object" &&
+    plan.spending !== null &&
+    !Array.isArray(plan.spending)
+      ? (plan.spending as Record<string, unknown>)
+      : {};
+  const mortgageConfiguration =
+    typeof plan.mortgageConfiguration === "object" &&
+    plan.mortgageConfiguration !== null &&
+    !Array.isArray(plan.mortgageConfiguration)
+      ? (plan.mortgageConfiguration as Record<string, unknown>)
+      : {};
+  const legacyMonthlyOverpayment = mortgageConfiguration.monthlyOverpayment;
+  const legacyAnnualOverpayment =
+    mortgageConfiguration.annualLumpSumOverpayment;
+  const legacyOverpaymentTarget =
+    (typeof legacyMonthlyOverpayment === "number" &&
+    Number.isFinite(legacyMonthlyOverpayment)
+      ? legacyMonthlyOverpayment * 12
+      : 0) +
+    (typeof legacyAnnualOverpayment === "number" &&
+    Number.isFinite(legacyAnnualOverpayment)
+      ? legacyAnnualOverpayment
+      : 0);
+  const legacyDiscretionaryReduction =
+    spending.discretionaryReductionAfterRetirement;
+  const migratedSpendingAdjustment =
+    typeof legacyDiscretionaryReduction === "number" &&
+    Number.isFinite(legacyDiscretionaryReduction)
+      ? Math.max(70, Math.min(130, 100 - legacyDiscretionaryReduction))
+      : 100;
+  const personPlans = ["person1", "person2"].map((key) => {
+    const person =
+      typeof people[key] === "object" &&
+      people[key] !== null &&
+      !Array.isArray(people[key])
+        ? (people[key] as Record<string, unknown>)
+        : {};
+    const income =
+      typeof person.income === "object" &&
+      person.income !== null &&
+      !Array.isArray(person.income)
+        ? (person.income as Record<string, unknown>)
+        : {};
+    const secondEmployment =
+      typeof income.secondEmployment === "object" &&
+      income.secondEmployment !== null &&
+      !Array.isArray(income.secondEmployment)
+        ? (income.secondEmployment as Record<string, unknown>)
+        : {};
+    const assets =
+        typeof person.assets === "object" &&
+        person.assets !== null &&
+        !Array.isArray(person.assets)
+          ? (person.assets as Record<string, unknown>)
+          : {};
+    const pension =
+        typeof assets.pension === "object" &&
+        assets.pension !== null &&
+        !Array.isArray(assets.pension)
+          ? (assets.pension as Record<string, unknown>)
+          : {};
+    const currentAge =
+      typeof income.currentAge === "number" ? income.currentAge : 0;
+    return {
+      ...person,
+      income: {
+        ...income,
+        secondEmployment: {
+          ...secondEmployment,
+          startAge: secondEmployment.startAge ?? currentAge,
+          startAtRetirementAge: secondEmployment.startAtRetirementAge ?? true,
+        },
+      },
+      assets: {
+        ...assets,
+        pension: {
+          ...pension,
+          employerContributionPercent:
+            pension.employerContributionPercent ?? 0,
+        },
+      },
+    };
+  });
+  const buckets = Array.isArray(spending.buckets)
+    ? spending.buckets.map((value) => {
+        if (
+          typeof value !== "object" ||
+          value === null ||
+          Array.isArray(value)
+        ) {
+          return value;
+        }
+        const bucket = value as Record<string, unknown>;
+        const name =
+          typeof bucket.name === "string" ? bucket.name.toLowerCase() : "";
+        const defaultClassification =
+          ["travel", "lifestyle", "holiday", "discretionary"].some((word) =>
+            name.includes(word),
+          )
+            ? "discretionary"
+            : "essential";
+        const currentAge =
+          typeof plan.people === "object" &&
+          plan.people !== null &&
+          !Array.isArray(plan.people) &&
+          typeof (plan.people as Record<string, unknown>).person1 === "object" &&
+          (plan.people as Record<string, unknown>).person1 !== null
+            ? ((plan.people as Record<string, unknown>).person1 as {
+                income?: { currentAge?: unknown };
+              }).income?.currentAge
+            : undefined;
+        return {
+          ...bucket,
+          classification: bucket.classification ?? defaultClassification,
+          startAge:
+            bucket.startAge ??
+            (typeof currentAge === "number" ? currentAge : 0),
+        };
+      })
+    : [];
   const taxSettings =
     typeof plan.taxSettings === "object" &&
     plan.taxSettings !== null &&
@@ -299,21 +439,56 @@ function addStoredPlanDefaults(value: unknown): unknown {
       : {};
   return {
     ...plan,
-    mortgageConfiguration:
-      plan.mortgageConfiguration ?? defaultMortgageConfiguration,
+    personalDetails: {
+      ...personalDetails,
+      partnerRetirementDelayYears:
+        personalDetails.partnerRetirementDelayYears === undefined
+          ? 0
+          : personalDetails.partnerRetirementDelayYears,
+    },
+    people: {
+      ...people,
+      person1: personPlans[0],
+      person2: personPlans[1],
+    },
+    spending: {
+      ...spending,
+      buckets,
+      discretionarySpendingAdjustmentPercent:
+        spending.discretionarySpendingAdjustmentPercent ??
+        migratedSpendingAdjustment,
+    },
+    mortgageConfiguration: {
+      ...defaultMortgageConfiguration,
+      ...mortgageConfiguration,
+      annualMortgageOverpaymentTarget:
+        mortgageConfiguration.annualMortgageOverpaymentTarget ??
+        legacyOverpaymentTarget,
+      endOfTermTreatment:
+        mortgageConfiguration.endOfTermTreatment ?? "rollover",
+    },
     propertyInformation:
       plan.propertyInformation ?? defaultPropertyInformation,
     taxSettings: {
       ...taxSettings,
+      usePensionTaxFreeCash:
+        taxSettings.usePensionTaxFreeCash === undefined
+          ? false
+          : taxSettings.usePensionTaxFreeCash,
+      pensionTaxFreeCashAlreadyTaken:
+        taxSettings.pensionTaxFreeCashAlreadyTaken === undefined
+          ? { person1: 0, person2: 0 }
+          : taxSettings.pensionTaxFreeCashAlreadyTaken,
       minimumCashReserve: taxSettings.minimumCashReserve ?? 10_000,
       optimiseTaxAutomatically:
-        taxSettings.optimiseTaxAutomatically ?? true,
+        taxSettings.optimiseTaxAutomatically ?? false,
       accumulationPriority:
         taxSettings.accumulationPriority ?? defaultAccumulationPriority,
       withdrawalPriority:
         taxSettings.withdrawalPriority ??
         plan.withdrawalOrder ??
         defaultWithdrawalPriority,
+      pensionStrategy: taxSettings.pensionStrategy ?? "preserve",
     },
   };
 }

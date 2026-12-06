@@ -31,18 +31,13 @@ export function ProfitLossStatement({
           lines={[
             { label: "Employment income", amount: statement.income.employmentIncome },
             {
-              label: "Second employment income",
+              label: "Second / post retirement employment income",
               amount: statement.income.secondEmploymentIncome,
             },
             { label: "Rental income", amount: statement.income.rentalIncome },
             {
               label: "State Pension",
               amount: statement.income.statePensionIncome,
-            },
-            {
-              label: "Private pension drawdown",
-              amount: statement.income.pensionDrawdown,
-              note: "Treated as taxable pension income by the existing model.",
             },
             {
               label: "Interest income / (expense)",
@@ -57,6 +52,11 @@ export function ProfitLossStatement({
               label: "Gross income",
               amount: statement.income.grossIncome,
               emphasis: "subtotal",
+            },
+            {
+              label: "Taxable private pension drawdown",
+              amount: statement.income.pensionDrawdown,
+              note: "A withdrawal, not external cashflow income; included in taxable income.",
             },
             {
               label: "Taxable income total",
@@ -80,6 +80,7 @@ export function ProfitLossStatement({
           lines={[
             { label: "Cash savings withdrawals", amount: statement.taxFreeWithdrawals.cash },
             { label: "ISA withdrawals", amount: statement.taxFreeWithdrawals.isa },
+            { label: "Tax-free pension withdrawals", amount: statement.taxFreeWithdrawals.pension },
             {
               label: "Total tax-free withdrawals",
               amount: statement.taxFreeWithdrawals.total,
@@ -119,8 +120,7 @@ export function ProfitLossStatement({
           ]}
         />
         <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-          The projection does not expose a breakdown into essential,
-          discretionary, travel, healthcare, or other spending categories.
+          Individual spending categories are shown in the annual waterfall.
         </p>
       </StatementPanel>
 

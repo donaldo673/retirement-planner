@@ -10,11 +10,12 @@ export function createSampleRetirementPlan(): RetirementPlan {
   return {
     personalDetails: {
       retirementAge: 67,
+      partnerRetirementDelayYears: 0,
       lifeExpectancy: 95,
       householdType: "single",
     },
     assets: {
-      gia: { currentValue: 40_000, costBasis: 40_000, monthlyContribution: 100 },
+      gia: { currentValue: 40_000, costBasis: 40_000, monthlyContribution: 0 },
       cash: { currentValue: 25_000 },
       otherAssets: { currentValue: 20_000 },
       mortgage: {
@@ -34,8 +35,8 @@ export function createSampleRetirementPlan(): RetirementPlan {
       baseRate: 0.0475,
       margin: 0.005,
       futureMortgageRate: 0.0575,
-      monthlyOverpayment: 0,
-      annualLumpSumOverpayment: 0,
+      annualMortgageOverpaymentTarget: 0,
+      endOfTermTreatment: "rollover",
       repaymentType: "repayment",
       repaymentStrategy: "sale-of-property",
       rentalIncome: 0,
@@ -60,12 +61,12 @@ export function createSampleRetirementPlan(): RetirementPlan {
           employment: {
             currentSalary: 65_000,
             annualSalaryGrowthRate: 0.03,
-            workUntilAge: 67,
           },
           secondEmployment: {
             currentSalary: 0,
             annualSalaryGrowthRate: 0,
             startAge: 45,
+            startAtRetirementAge: true,
             endAge: 67,
           },
           otherIncome: {
@@ -77,8 +78,12 @@ export function createSampleRetirementPlan(): RetirementPlan {
           },
         },
         assets: {
-          isa: { currentValue: 85_000, monthlyContribution: 500 },
-          pension: { currentValue: 220_000, monthlyContribution: 1_200 },
+          isa: { currentValue: 85_000, monthlyContribution: 0 },
+          pension: {
+            currentValue: 220_000,
+            monthlyContribution: 0,
+            employerContributionPercent: 0,
+          },
         },
       },
       person2: {
@@ -88,12 +93,12 @@ export function createSampleRetirementPlan(): RetirementPlan {
           employment: {
             currentSalary: 0,
             annualSalaryGrowthRate: 0,
-            workUntilAge: 67,
           },
           secondEmployment: {
             currentSalary: 0,
             annualSalaryGrowthRate: 0,
             startAge: 43,
+            startAtRetirementAge: true,
             endAge: 67,
           },
           otherIncome: {
@@ -106,7 +111,11 @@ export function createSampleRetirementPlan(): RetirementPlan {
         },
         assets: {
           isa: { currentValue: 0, monthlyContribution: 0 },
-          pension: { currentValue: 0, monthlyContribution: 0 },
+          pension: {
+            currentValue: 0,
+            monthlyContribution: 0,
+            employerContributionPercent: 0,
+          },
         },
       },
     },
@@ -115,6 +124,7 @@ export function createSampleRetirementPlan(): RetirementPlan {
         {
           id: "essential",
           name: "Essential spending",
+          classification: "essential",
           annualAmount: 30_000,
           inflationRate: 0.025,
           startAge: 45,
@@ -123,14 +133,16 @@ export function createSampleRetirementPlan(): RetirementPlan {
         {
           id: "travel",
           name: "Travel",
+          classification: "discretionary",
           annualAmount: 6_000,
           inflationRate: 0.025,
-          startAge: 67,
+          startAge: 45,
           endAge: 80,
         },
         {
           id: "vehicle",
           name: "Vehicle costs",
+          classification: "essential",
           annualAmount: 3_500,
           inflationRate: 0.025,
           startAge: 45,
@@ -139,6 +151,7 @@ export function createSampleRetirementPlan(): RetirementPlan {
         {
           id: "property-maintenance",
           name: "Property maintenance",
+          classification: "essential",
           annualAmount: 2_500,
           inflationRate: 0.025,
           startAge: 45,
@@ -147,28 +160,32 @@ export function createSampleRetirementPlan(): RetirementPlan {
         {
           id: "healthcare",
           name: "Healthcare",
+          classification: "essential",
           annualAmount: 2_000,
           inflationRate: 0.025,
-          startAge: 65,
+          startAge: 45,
           endAge: 95,
         },
         {
           id: "lifestyle",
           name: "Lifestyle",
+          classification: "discretionary",
           annualAmount: 8_000,
           inflationRate: 0.025,
-          startAge: 67,
+          startAge: 45,
           endAge: 95,
         },
         {
           id: "other",
           name: "Other",
+          classification: "essential",
           annualAmount: 3_000,
           inflationRate: 0.025,
           startAge: 45,
           endAge: 95,
         },
       ],
+      discretionarySpendingAdjustmentPercent: 100,
     },
     assumptions: {
       isaRealReturn: 0.025,
@@ -181,10 +198,13 @@ export function createSampleRetirementPlan(): RetirementPlan {
     },
     taxSettings: {
       jurisdiction: "england",
+      usePensionTaxFreeCash: true,
+      pensionTaxFreeCashAlreadyTaken: { person1: 0, person2: 0 },
       minimumCashReserve: 10_000,
-      optimiseTaxAutomatically: true,
-      accumulationPriority: ["pension", "isa", "gia", "cash"],
-      withdrawalPriority: ["cash", "gia", "isa", "pension"],
+      optimiseTaxAutomatically: false,
+      accumulationPriority: ["isa", "gia", "pension", "cash"],
+      withdrawalPriority: ["cash", "gia", "pension", "isa"],
+      pensionStrategy: "preserve",
     },
     scenario: "expected",
   };

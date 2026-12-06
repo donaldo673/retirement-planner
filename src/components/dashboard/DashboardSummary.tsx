@@ -34,13 +34,13 @@ export function DashboardSummary({
       context: `At age ${retirementAge}, under current assumptions`,
     },
     {
-      label: "Projected annual retirement income",
+      label: "Projected annual external income",
       value: retirementYear
-        ? formatCurrency(retirementYear.totalIncome)
+        ? formatCurrency(retirementYear.externalIncome)
         : "Not available",
       context: retirementYear
-        ? `Before tax at age ${retirementAge} · planned spending ${formatCurrency(retirementYear.spending)} · mortgage payment ${formatCurrency(retirementYear.mortgagePayment)}`
-        : `Modelled total income before tax at age ${retirementAge}`,
+        ? `Before tax at age ${retirementAge}; excludes account withdrawals · planned spending ${formatCurrency(retirementYear.spending)} · mortgage payments ${formatCurrency(retirementYear.totalMortgagePayments)}`
+        : `Modelled external income before tax at age ${retirementAge}`,
     },
     {
       label: "First projected funding shortfall",

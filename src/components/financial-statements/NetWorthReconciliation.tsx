@@ -12,29 +12,49 @@ export function NetWorthReconciliation({
 }) {
   return (
     <StatementPanel
-      description="A bridge from the opening to closing net worth using only movement values exposed by the model."
-      title="Movement During Year"
+      description="A wealth bridge from opening to closing net worth. Account-to-account transfers cancel out; the shortfall line represents spending the model could not fund."
+      title="Net Worth Reconciliation"
     >
       <StatementLines
         lines={[
           { label: "Opening net worth", amount: reconciliation.openingNetWorth },
           {
-            label: "Investment growth retained in accounts",
+            label: "Employment and other income",
+            amount: reconciliation.income,
+          },
+          {
+            label: "Investment growth",
             amount: reconciliation.investmentGrowth,
           },
           {
-            label: "Net account contributions / (withdrawals)",
-            amount: reconciliation.netAccountContributions,
+            label: "Additional pension contributions",
+            amount: reconciliation.employerContributions,
           },
           {
-            label: "Mortgage liability reduction",
-            amount: reconciliation.mortgageLiabilityReduction,
+            label: "Taxes",
+            amount: -reconciliation.taxes,
           },
           {
-            label: "Other modeled asset movement",
-            amount: reconciliation.otherAssetsMovement,
+            label: "Spending",
+            amount: -reconciliation.spending,
           },
-          { label: "Closing net worth", amount: reconciliation.closingNetWorth, emphasis: "total" },
+          {
+            label: "Mortgage interest",
+            amount: -reconciliation.mortgageInterest,
+          },
+          {
+            label: "Unfunded shortfall",
+            amount: reconciliation.unfundedShortfall,
+          },
+          {
+            label: "Unpaid mortgage retained as debt",
+            amount: -reconciliation.unpaidMortgagePayment,
+          },
+          {
+            label: "Closing net worth",
+            amount: reconciliation.closingNetWorth,
+            emphasis: "total",
+          },
           {
             label: "Reconciliation difference",
             amount: reconciliation.unreconciledDifference,

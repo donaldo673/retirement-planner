@@ -10,11 +10,9 @@ function movement(
   contributions: number,
   withdrawals: number,
   closingBalance: number,
+  investmentGrowth: number,
   note?: string,
 ): AnnualAccountMovement {
-  const investmentGrowth =
-    closingBalance - openingBalance - (contributions - withdrawals);
-
   return {
     account,
     openingBalance,
@@ -32,40 +30,38 @@ export function buildAccountMovements(
   openingYear: ProjectionYear,
   year: ProjectionYear,
 ): AnnualAccountMovement[] {
-  const cashTransferOut = Math.max(
-    0,
-    -year.accountNetContributions.cash - year.withdrawals.cashWithdrawal,
-  );
-
   return [
     movement(
       "cash",
       openingYear.cashValue,
       Math.max(0, year.accountNetContributions.cash),
-      year.withdrawals.cashWithdrawal + cashTransferOut,
+      year.withdrawals.cashWithdrawal,
       year.cashValue,
     ),
     movement(
       "isa",
-      openingYear.isaValue,
-      year.contributions.isaContribution,
-      year.withdrawals.isaWithdrawal,
-      year.isaValue,
+      year.openingBalances.isa,
+      year.accountContributions.isa,
+      year.accountWithdrawals.isa,
+      year.closingBalances.isa,
+      year.accountInvestmentIncome.isa,
     ),
     movement(
       "pension",
-      openingYear.pensionValue,
-      year.contributions.pensionContribution,
-      year.withdrawals.pensionWithdrawal,
-      year.pensionValue,
-      "Pension withdrawals are treated as taxable drawdown by the existing model; tax-free lump sums are not separated.",
+      year.openingBalances.pension,
+      year.accountContributions.pension,
+      year.accountWithdrawals.pension,
+      year.closingBalances.pension,
+      year.accountInvestmentIncome.pension,
+      "Pension withdrawals include both taxable and tax-free amounts.",
     ),
     movement(
       "gia",
-      openingYear.giaValue,
-      year.contributions.giaContribution,
-      year.withdrawals.giaWithdrawal,
-      year.giaValue,
+      year.openingBalances.gia,
+      year.accountContributions.gia,
+      year.accountWithdrawals.gia,
+      year.closingBalances.gia,
+      year.accountInvestmentIncome.gia,
       "GIA withdrawals are disposal proceeds; any realized gains are recorded separately for tax.",
     ),
     {
@@ -81,30 +77,29 @@ export function buildAccountMovements(
     },
     {
       account: "mortgage",
-      openingBalance: openingYear.mortgageBalance,
+      openingBalance: year.openingBalances.mortgage,
       contributions: null,
       withdrawals: null,
       investmentGrowth: null,
       closingBalance: year.mortgageBalance,
-      netChange: year.mortgageBalance - openingYear.mortgageBalance,
+      netChange: year.mortgageBalance - year.openingBalances.mortgage,
       payment: year.mortgagePayment,
-      note: "Mortgage payment is shown separately; principal and interest portions are not exposed.",
+      mortgageGIARepayment: year.mortgageGIARepayment,
+      note: "Mortgage payments include any overpayment; GIA-funded repayment is shown separately.",
     },
   ];
 }
 
-export function buildPensionAnalysis(
-  openingYear: ProjectionYear,
-  year: ProjectionYear,
-): PensionAnalysis {
+export function buildPensionAnalysis(year: ProjectionYear): PensionAnalysis {
   return {
-    openingValue: openingYear.pensionValue,
+    openingValue: year.openingBalances.pension,
     investmentGrowth: year.accountInvestmentIncome.pension,
     contributions: year.contributions.pensionContribution,
-    taxableWithdrawals: year.withdrawals.pensionWithdrawal,
-    taxFreeWithdrawals: null,
+    employerContributions: year.contributions.employerPensionContribution,
+    taxableWithdrawals: year.taxablePensionDrawdown,
+    taxFreeWithdrawals: year.pensionTaxFreeWithdrawals.person1 + year.pensionTaxFreeWithdrawals.person2,
     closingValue: year.pensionValue,
     remainingBalance: year.pensionValue,
-    note: "The existing projection does not split pension drawdown into taxable and tax-free portions; the recorded drawdown is treated as taxable pension income.",
+    note: "The tax-free portion assumes eligible phased withdrawals and the standard lump-sum allowance.",
   };
 }

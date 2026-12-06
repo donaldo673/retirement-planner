@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 490 320" fill="none">
+  <defs>
+    <linearGradient id="swing" x1="0" y1="0" x2="466" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D3EAEB"/>
+      <stop offset=".45" stop-color="#00A6AE"/>
+      <stop offset="1" stop-color="#008B9D"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(12 10)">
+    <path d="M98 14h226" stroke="#092D60" stroke-linecap="round" stroke-width="18"/>
+    <path d="M201 25 195 151" stroke="#092D60" stroke-linecap="round" stroke-width="18"/>
+    <circle cx="195" cy="155" r="13" fill="#092D60"/>
+    <circle cx="187" cy="211" r="45" fill="#DAA342"/>
+    <path d="M157 205c1-14 11-24 26-26" stroke="#FFF9EB" stroke-linecap="round" stroke-width="6"/>
+    <path d="M0 179c72 132 199 151 342-5l24 24 61-81-13-9 52-35v58l-15-9-85 106-24-25C228 328 84 332 0 179Z" fill="url(#swing)"/>
+  </g>
+</svg>

@@ -6,15 +6,13 @@ import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { NumberField } from "@/components/forms/number-field";
 import { PercentageField } from "@/components/forms/percentage-field";
 import { MortgageForm } from "@/components/mortgages/MortgageForm";
-import { calculateMarginalEmploymentTaxRates } from "@/lib/calculations/uk-tax";
 import type {
-  AnnualPersonIncome,
+  AnnualMarginalTaxRates,
   AccountType,
   PersonKey,
   ProjectionResult,
   ProjectionYear,
   RetirementPlan,
-  TaxInputs,
   TaxResult,
 } from "@/types/retirement";
 
@@ -70,25 +68,19 @@ const accountOptions: { value: AccountType; label: string }[] = [
 
 const priorityFields = [
   {
-    key: "accumulationPriority",
-    label: "Accumulation priority",
-    description:
-      "Choose where surplus income is invested after your planned contributions and cash reserve.",
-  },
-  {
     key: "withdrawalPriority",
     label: "Withdrawal priority",
     description:
-      "Set the preferred order used when income does not cover spending.",
+      "Set the order used when income does not cover spending. Automatic optimisation may choose another order.",
   },
 ] as const;
 
 function TaxBreakdown({
   tax,
-  marginalTaxInputs,
+  marginalRates,
 }: {
   tax?: TaxResult;
-  marginalTaxInputs?: TaxInputs;
+  marginalRates?: AnnualMarginalTaxRates | null;
 }) {
   if (!tax) {
     return (
@@ -107,10 +99,6 @@ function TaxBreakdown({
     ["Capital gains tax", tax.capitalGainsTax],
     ["Total tax", tax.totalTax],
   ] as const;
-  const marginalRates = marginalTaxInputs
-    ? calculateMarginalEmploymentTaxRates(marginalTaxInputs)
-    : null;
-
   return (
     <div className="space-y-3">
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -160,30 +148,6 @@ function formatPercentage(rate: number): string {
   }).format(rate);
 }
 
-function createMarginalTaxInputs(
-  taxYear: number,
-  income: AnnualPersonIncome,
-  statePensionAge: number,
-  inflationRate: number,
-  jurisdiction: RetirementPlan["taxSettings"]["jurisdiction"],
-): TaxInputs {
-  return {
-    taxYear,
-    inflationRate,
-    jurisdiction,
-    age: income.age,
-    statePensionAge,
-    employmentIncomes: [income.salaryIncome, income.secondSalaryIncome],
-    rentalProfit: income.rentalIncome,
-    otherTaxableIncome: income.otherIncomeAmount,
-    pensionIncome: income.pensionDrawdownIncome,
-    statePensionIncome: income.statePensionIncome,
-    savingsInterest: Math.max(0, income.interestIncome),
-    dividendIncome: Math.max(0, income.dividendIncome),
-    capitalGains: income.realizedCapitalGains,
-  };
-}
-
 export function RetirementPlanForm({
   personTaxes,
   projection,
@@ -198,11 +162,16 @@ export function RetirementPlanForm({
   const {
     control,
     register,
+    setValue,
     formState: { errors },
   } = useFormContext<RetirementPlan>();
   const householdType = useWatch({
     control,
     name: "personalDetails.householdType",
+  });
+  const accumulationPriority = useWatch({
+    control,
+    name: "taxSettings.accumulationPriority",
   });
   const currentAge = useWatch({
     control,
@@ -215,32 +184,17 @@ export function RetirementPlanForm({
   const [selectedPerson, setSelectedPerson] = useState<PersonKey>("person1");
   const activePerson =
     householdType === "joint" ? selectedPerson : "person1";
-  const activeStatePensionAge = useWatch({
+  const activePersonCurrentAge = useWatch({
     control,
-    name: `people.${activePerson}.income.statePensionAge`,
+    name: `people.${activePerson}.income.currentAge`,
   });
-  const inflationRate = useWatch({
+  const startAtRetirementAge = useWatch({
     control,
-    name: "assumptions.inflationRate",
-  });
-  const jurisdiction = useWatch({
-    control,
-    name: "taxSettings.jurisdiction",
+    name: `people.${activePerson}.income.secondEmployment.startAtRetirementAge`,
   });
   const availablePeople: PersonKey[] =
     householdType === "joint" ? ["person1", "person2"] : ["person1"];
   const personIncomeErrors = errors.people?.[activePerson]?.income;
-  const activePersonIncome = projectionYear?.personIncomes[activePerson];
-  const marginalTaxInputs =
-    projectionYear && activePersonIncome
-      ? createMarginalTaxInputs(
-          projectionYear.taxYear,
-          activePersonIncome,
-          activeStatePensionAge,
-          inflationRate,
-          jurisdiction,
-        )
-      : undefined;
   const { fields, append, remove } = useFieldArray({
     control,
     keyName: "fieldKey",
@@ -258,7 +212,7 @@ export function RetirementPlanForm({
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <NumberField
             error={errors.personalDetails?.retirementAge?.message}
-            label="Retirement age"
+            label={householdType === "joint" ? "Your retirement age" : "Retirement age"}
             max={120}
             min={0}
             name="personalDetails.retirementAge"
@@ -302,11 +256,29 @@ export function RetirementPlanForm({
               suffix="years"
             />
           ))}
+          {householdType === "joint" && (
+            <NumberField
+              description="Enter 0 to retire in the same year."
+              error={errors.personalDetails?.partnerRetirementDelayYears?.message}
+              label="Partner retires years after you"
+              max={120}
+              min={0}
+              name="personalDetails.partnerRetirementDelayYears"
+              step={1}
+              suffix="years"
+            />
+          )}
         </div>
+        {householdType === "joint" && (
+          <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
+            Results ages refer to you; each row covers the year ending at the
+            displayed age.
+          </p>
+        )}
       </FormSection>
 
       <FormSection
-        description="Enter the balances and contributions you want included in the projection. ISA and pension accounts belong to each person; GIA and cash investment income is attributed to Person 1."
+        description="ISA and pension accounts belong to each person; GIA and cash investment income is attributed to Person 1. Previously saved monthly contribution targets are no longer used."
         id="assets"
         number="02"
         title="Assets and liabilities"
@@ -328,21 +300,12 @@ export function RetirementPlanForm({
                       <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
                         Person {index + 1}
                       </legend>
-                      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         <NumberField
                           error={personAssetErrors?.isa?.currentValue?.message}
                           label="ISA value"
                           name={`people.${personKey}.assets.isa.currentValue`}
                           prefix="£"
-                        />
-                        <NumberField
-                          error={
-                            personAssetErrors?.isa?.monthlyContribution?.message
-                          }
-                          label="ISA monthly contribution"
-                          name={`people.${personKey}.assets.isa.monthlyContribution`}
-                          prefix="£"
-                          suffix="/ month"
                         />
                         <NumberField
                           error={
@@ -353,14 +316,18 @@ export function RetirementPlanForm({
                           prefix="£"
                         />
                         <NumberField
-                          error={
-                            personAssetErrors?.pension?.monthlyContribution
-                              ?.message
-                          }
-                          label="Pension monthly contribution"
-                          name={`people.${personKey}.assets.pension.monthlyContribution`}
+                          error={errors.taxSettings?.pensionTaxFreeCashAlreadyTaken?.[personKey]?.message}
+                          label="Pension tax-free allowance already used"
+                          name={`taxSettings.pensionTaxFreeCashAlreadyTaken.${personKey}`}
                           prefix="£"
-                          suffix="/ month"
+                          description="Tax-free lump sums already counted against the standard £268,275 allowance."
+                        />
+                        <PercentageField
+                          label="Pension contribution"
+                          name={`people.${personKey}.assets.pension.employerContributionPercent`}
+                          min={0}
+                          max={100}
+                          description="Percent of salary added separately from salary, subject to the standard or tapered annual allowance. Flexible-access limits and other pension schemes are not modeled."
                         />
                       </div>
                     </fieldset>
@@ -380,13 +347,6 @@ export function RetirementPlanForm({
                 name="assets.gia.costBasis"
                 prefix="£"
                 description="What you paid for the investments currently held."
-              />
-              <NumberField
-                error={errors.assets?.gia?.monthlyContribution?.message}
-                label="GIA monthly contribution"
-                name="assets.gia.monthlyContribution"
-                prefix="£"
-                suffix="/ month"
               />
               </div>
             </div>
@@ -524,17 +484,6 @@ export function RetirementPlanForm({
                   label="Annual salary growth"
                   name={`people.${activePerson}.income.employment.annualSalaryGrowthRate`}
                 />
-                <NumberField
-                  error={
-                    personIncomeErrors?.employment?.workUntilAge?.message
-                  }
-                  label="Work until age"
-                  max={120}
-                  min={0}
-                  name={`people.${activePerson}.income.employment.workUntilAge`}
-                  step={1}
-                  suffix="years"
-                />
               </div>
             </section>
             <section aria-labelledby={`${activePerson}-second-employment`}>
@@ -542,8 +491,18 @@ export function RetirementPlanForm({
                 className="mb-4 text-sm font-semibold text-slate-800 dark:text-slate-100"
                 id={`${activePerson}-second-employment`}
               >
-                Second employment
+                Second / Post Retirement Employment
               </h3>
+              <label className="mb-4 flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+                <input
+                  className="size-4 accent-teal-700"
+                  type="checkbox"
+                  {...register(
+                    `people.${activePerson}.income.secondEmployment.startAtRetirementAge`,
+                  )}
+                />
+                <span>Start at Retirement Age</span>
+              </label>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <NumberField
                   error={
@@ -558,17 +517,19 @@ export function RetirementPlanForm({
                   label="Annual salary growth"
                   name={`people.${activePerson}.income.secondEmployment.annualSalaryGrowthRate`}
                 />
-                <NumberField
-                  error={
-                    personIncomeErrors?.secondEmployment?.startAge?.message
-                  }
-                  label="Start age"
-                  max={120}
-                  min={0}
-                  name={`people.${activePerson}.income.secondEmployment.startAge`}
-                  step={1}
-                  suffix="years"
-                />
+                {!startAtRetirementAge ? (
+                  <NumberField
+                    error={
+                      personIncomeErrors?.secondEmployment?.startAge?.message
+                    }
+                    label="Start age"
+                    max={120}
+                    min={activePersonCurrentAge}
+                    name={`people.${activePerson}.income.secondEmployment.startAge`}
+                    step={1}
+                    suffix="years"
+                  />
+                ) : null}
                 <NumberField
                   error={
                     personIncomeErrors?.secondEmployment?.endAge?.message
@@ -628,7 +589,7 @@ export function RetirementPlanForm({
                 Basic income tax calculation
               </h3>
               <TaxBreakdown
-                marginalTaxInputs={marginalTaxInputs}
+                marginalRates={projectionYear?.personMarginalTaxRates[activePerson]}
                 tax={personTaxes?.[activePerson]}
               />
             </section>
@@ -709,11 +670,21 @@ export function RetirementPlanForm({
                     label="Inflation rate"
                     name={`${bucketPath}.inflationRate`}
                   />
+                  <label className="block">
+                    <span className="form-label">Spending type</span>
+                    <select
+                      className="form-control"
+                      {...register(`${bucketPath}.classification` as const)}
+                    >
+                      <option value="essential">Essential</option>
+                      <option value="discretionary">Discretionary</option>
+                    </select>
+                  </label>
                   <NumberField
                     error={bucketErrors?.startAge?.message}
                     label="Start age"
                     max={120}
-                    min={0}
+                    min={currentAge}
                     name={`${bucketPath}.startAge`}
                     step={1}
                     suffix="years"
@@ -739,7 +710,8 @@ export function RetirementPlanForm({
                 name: "New spending category",
                 annualAmount: 0,
                 inflationRate: 0.025,
-                startAge: 67,
+                classification: "essential",
+                startAge: currentAge,
                 endAge: 95,
               })
             }
@@ -829,7 +801,7 @@ export function RetirementPlanForm({
               label="Minimum cash reserve"
               name="taxSettings.minimumCashReserve"
               prefix="£"
-              description="Cash kept available before the planner draws on other accounts."
+              description="Surplus rebuilds the reserve. Cash above it follows your withdrawal order; the reserve itself is used only as a last resort."
             />
             <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 px-4 dark:border-slate-700">
               <input
@@ -842,13 +814,87 @@ export function RetirementPlanForm({
                   Optimise tax automatically
                 </span>
                 <span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-slate-400">
-                  Compare withdrawal combinations and direct surplus contributions by priority.
+                  Compare withdrawal orders to reduce the tax cost of meeting a deficit.
                 </span>
               </span>
             </label>
           </div>
 
+          <label className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+            <input
+              className="size-4 accent-teal-700"
+              type="checkbox"
+              {...register("taxSettings.usePensionTaxFreeCash")}
+            />
+            <span>
+              <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100">
+                Use pension tax-free cash
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-slate-400">
+                For the household, model up to 25% of each pension withdrawal as
+                tax-free, subject to each person&apos;s remaining standard lump-sum allowance.
+                This assumes eligible withdrawals; access ages and already-crystallised
+                balances are not modelled. Turn it off if withdrawals are not eligible.
+                Existing saved plans default to off.
+              </span>
+            </span>
+          </label>
+
+          <div className="max-w-xl">
+            <label
+              className="form-label"
+              htmlFor="pension-strategy"
+            >
+              Pension strategy
+            </label>
+            <select
+              className="form-control mt-2"
+              id="pension-strategy"
+              {...register("taxSettings.pensionStrategy")}
+            >
+              <option value="preserve">Follow withdrawal priority</option>
+              <option value="proportional">Use proportionally</option>
+              <option value="exhaust-first">Prioritise pension (tax-aware)</option>
+            </select>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              Taxable pension withdrawals are subject to income tax, not
+              National Insurance. Pension rules may change, so this is a
+              planning assumption, not a guarantee.
+            </p>
+          </div>
+
           <div className="grid gap-6 xl:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+              <label className="form-label" htmlFor="accumulation-order">
+                Surplus allocation
+              </label>
+              <select
+                className="form-control mt-2"
+                id="accumulation-order"
+                value={
+                  accumulationPriority.indexOf("gia") < accumulationPriority.indexOf("isa")
+                    ? "gia"
+                    : "isa"
+                }
+                onChange={(event) => {
+                  const order: AccountType[] = event.target.value === "gia"
+                    ? ["gia", "isa", "pension", "cash"]
+                    : ["isa", "gia", "pension", "cash"];
+                  setValue("taxSettings.accumulationPriority", order, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                }}
+              >
+                <option value="isa">ISA first, then GIA</option>
+                <option value="gia">GIA first</option>
+              </select>
+              <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                ISA first uses surplus, then sells GIA investments to fill any
+                remaining ISA allowance. Sale proceeds cover any extra capital
+                gains tax. GIA first does not make these transfers.
+              </p>
+            </div>
             {priorityFields.map((priority) => (
               <fieldset
                 className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"

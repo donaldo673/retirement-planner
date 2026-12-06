@@ -146,7 +146,35 @@ test("personal allowance tapers above £100,000", () => {
     taxInputs({ employmentIncomes: [110_000] }),
   );
 
-  assert.equal(result.incomeTax, 32_432);
+  assert.equal(result.incomeTax, 33_432);
+});
+
+test("pension income uses progressive bands without National Insurance", () => {
+  const pensionOnly = calculateUkTax(taxInputs({ pensionIncome: 150_000 }));
+  assert.equal(pensionOnly.incomeTax, 53_703);
+  assert.equal(pensionOnly.nationalInsurance, 0);
+
+  const salaryOnly = calculateUkTax(taxInputs({ employmentIncomes: [50_000] }));
+  const mixed = calculateUkTax(taxInputs({
+    employmentIncomes: [50_000], pensionIncome: 60_000,
+  }));
+  assert.equal(mixed.incomeTax, 33_432);
+  assert.equal(mixed.nationalInsurance, salaryOnly.nationalInsurance);
+});
+
+test("Scottish pension income uses tapered allowance and Scottish bands", () => {
+  const result = calculateUkTax(taxInputs({
+    jurisdiction: "scotland", pensionIncome: 110_000,
+  }));
+  assert.ok(Math.abs(result.incomeTax - 37_482.05) < 0.01);
+  assert.equal(result.nationalInsurance, 0);
+});
+
+test("pension income consumes basic-rate headroom for capital gains", () => {
+  const result = calculateUkTax(taxInputs({
+    pensionIncome: 52_570, capitalGains: 5_000,
+  }));
+  assert.equal(result.capitalGainsTax, 480);
 });
 
 test("capital gains use the annual exempt amount and basic-rate headroom", () => {
