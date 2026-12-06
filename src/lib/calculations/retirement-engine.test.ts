@@ -63,7 +63,7 @@ test("projection reports account-level contributions and investment income", () 
     monthlyContribution: 30,
   };
   plan.assets.cash.currentValue = 4_000;
-  plan.taxSettings.minimumCashReserve = 0;
+  plan.taxSettings.minimumCashReserve = 4_000;
   plan.taxSettings.optimiseTaxAutomatically = false;
   plan.assets.otherAssets.currentValue = 0;
   plan.assets.mortgage = {
@@ -799,6 +799,64 @@ test("automatic accumulation uses pension tax relief and account priority", () =
     year.pensionValue,
     year.contributions.pensionContribution,
   );
+});
+
+test("cash above the reserve is invested by accumulation priority", () => {
+  const plan = createSampleRetirementPlan();
+  plan.personalDetails = {
+    retirementAge: 66,
+    lifeExpectancy: 67,
+    householdType: "single",
+  };
+  plan.people.person1.income.currentAge = 65;
+  plan.people.person1.income.statePensionAge = 120;
+  plan.people.person1.income.employment = {
+    currentSalary: 0,
+    annualSalaryGrowthRate: 0,
+    workUntilAge: 65,
+  };
+  plan.people.person1.income.secondEmployment = {
+    currentSalary: 0,
+    annualSalaryGrowthRate: 0,
+    startAge: 65,
+    endAge: 65,
+  };
+  plan.people.person1.income.otherIncome = { rentalIncome: 0, otherIncome: 0 };
+  plan.people.person1.income.statePension = { annualAmount: 0 };
+  plan.people.person1.assets.isa = { currentValue: 0, monthlyContribution: 0 };
+  plan.people.person1.assets.pension = {
+    currentValue: 0,
+    monthlyContribution: 0,
+  };
+  plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
+  plan.assets.cash.currentValue = 35_000;
+  plan.assets.otherAssets.currentValue = 0;
+  plan.assets.mortgage = {
+    outstandingBalance: 0,
+    interestRate: 0,
+    monthlyPayment: 0,
+    mortgageEndAge: 66,
+  };
+  plan.spending.buckets = [];
+  plan.taxSettings.minimumCashReserve = 10_000;
+  plan.taxSettings.optimiseTaxAutomatically = false;
+  plan.taxSettings.accumulationPriority = ["isa", "gia", "pension", "cash"];
+  plan.assumptions = {
+    isaRealReturn: 0,
+    pensionRealReturn: 0,
+    giaInterestRealYield: 0,
+    giaDividendRealYield: 0,
+    giaCapitalGrowthRealYield: 0,
+    cashInterestRealYield: 0,
+    inflationRate: 0,
+  };
+
+  const year = calculateProjection(plan).yearlyResults[1];
+
+  assert.equal(year.contributions.isaContribution, 20_000);
+  assert.equal(year.contributions.giaContribution, 5_000);
+  assert.equal(year.cashValue, 10_000);
+  assert.equal(year.accountNetContributions.cash, -25_000);
 });
 
 test("withdrawals preserve the minimum cash reserve before using other accounts", () => {

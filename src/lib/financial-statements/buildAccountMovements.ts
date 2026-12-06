@@ -32,12 +32,17 @@ export function buildAccountMovements(
   openingYear: ProjectionYear,
   year: ProjectionYear,
 ): AnnualAccountMovement[] {
+  const cashTransferOut = Math.max(
+    0,
+    -year.accountNetContributions.cash - year.withdrawals.cashWithdrawal,
+  );
+
   return [
     movement(
       "cash",
       openingYear.cashValue,
       Math.max(0, year.accountNetContributions.cash),
-      year.withdrawals.cashWithdrawal,
+      year.withdrawals.cashWithdrawal + cashTransferOut,
       year.cashValue,
     ),
     movement(

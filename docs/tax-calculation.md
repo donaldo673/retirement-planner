@@ -33,9 +33,12 @@ onward.
   GIA/cash interest, dividends, and realized gains are attributed to Person 1.
 - When automatic optimisation is enabled, surplus accumulation cashflow follows
   the configured account priority, subject to a £20,000 annual ISA allowance,
-  pension limits, and the minimum cash reserve. During a spending deficit, the
-  projection compares all 24 withdrawal orders and chooses the least gross
-  withdrawal that covers the need, then the lowest-tax result.
+  pension limits, and the minimum cash reserve. Existing cash above the reserve
+  is also available for contributions in that priority order, even when
+  automatic optimisation is disabled; any amount that cannot be contributed
+  remains in cash. During a spending deficit, the projection compares all 24
+  withdrawal orders and chooses the least gross withdrawal that covers the
+  need, then the lowest-tax result.
 - Configured mortgage monthly and annual overpayments are included in cashflow
   and reduce the projected mortgage balance and future interest.
 - Thresholds remain fixed through 2027/28 and are indexed from 2028/29 using
