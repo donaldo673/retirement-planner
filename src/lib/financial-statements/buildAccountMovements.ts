@@ -26,17 +26,15 @@ function movement(
   };
 }
 
-export function buildAccountMovements(
-  openingYear: ProjectionYear,
-  year: ProjectionYear,
-): AnnualAccountMovement[] {
+export function buildAccountMovements(year: ProjectionYear): AnnualAccountMovement[] {
   return [
     movement(
       "cash",
-      openingYear.cashValue,
-      Math.max(0, year.accountNetContributions.cash),
-      year.withdrawals.cashWithdrawal,
-      year.cashValue,
+      year.openingBalances.cash,
+      year.accountContributions.cash,
+      year.accountWithdrawals.cash,
+      year.closingBalances.cash,
+      year.accountInvestmentIncome.cash,
     ),
     movement(
       "isa",

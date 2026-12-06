@@ -38,13 +38,34 @@ onward.
 - GIA capital growth is untaxed until withdrawal. Realized gains use the
   supplied cost basis proportionally and the annual CGT exemption and rates.
   GIA/cash interest, dividends, and realized gains are attributed to Person 1.
-- When automatic optimisation is enabled, surplus accumulation cashflow follows
-  the configured account priority, subject to a £20,000 annual ISA allowance,
-  pension limits, and the minimum cash reserve. During a spending deficit, the
-  projection compares all 24 withdrawal orders and chooses the least gross
-  withdrawal that covers the need, then the lowest-tax result.
-- Configured mortgage monthly and annual overpayments are included in cashflow
-  and reduce the projected mortgage balance and future interest.
+- Surplus first tops up the cash reserve and funds any affordable mortgage
+  overpayment. Surplus and existing cash above the reserve are then invested
+  in the chosen ISA/GIA order in years without a cashflow deficit. ISA contributions are
+  capped at £20,000 per person; the GIA has no modeled contribution limit.
+  With ISA first, remaining GIA investments are sold to fill unused ISA
+  allowances after spending and deficit funding. Any additional capital gains
+  tax is paid from the sale proceeds. With GIA first, no surplus remains to
+  contribute to the ISA and no GIA-to-ISA transfer is made. Existing ISA,
+  GIA and personal pension monthly-contribution fields in saved plans are
+  retained for compatibility but no longer determine allocations.
+- By default, deficits use cash above the reserve, GIA, pension up to the
+  higher-rate income threshold, then ISA. Remaining pension and then the cash
+  reserve are available as last resorts. The selected withdrawal order and
+  pension strategy can change this order; automatic optimisation compares
+  account orders. Pension and GIA withdrawals can increase tax, which is
+  included in the funding calculation.
+- The annual mortgage overpayment target is paid only from surplus remaining
+  after spending, standard mortgage payments, and reserve funding. Mortgage
+  maturity either carries the remaining balance
+  forward at the assumed future rate or repays as much as available GIA assets
+  allow, rolling over any remainder. GIA-funded repayments reduce GIA assets
+  and may realize taxable gains.
+- If resources cannot cover planned spending and mortgage payments, spending
+  is treated as unfunded first; any remaining unpaid mortgage payment is
+  retained in the mortgage balance instead of reducing the debt. The annual
+  mortgage interest calculation assumes the scheduled payment pattern and
+  adds unpaid amounts back at year-end; missed-payment interest is therefore
+  reflected from the following year.
 - Thresholds remain fixed through 2027/28 and are indexed from 2028/29 using
   the plan's general inflation assumption. Rates are not inflation-adjusted.
 

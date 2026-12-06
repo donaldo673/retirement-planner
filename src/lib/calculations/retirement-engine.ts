@@ -38,8 +38,6 @@ const MONEY_EPSILON = 0.000001;
 const SMALL_ESTATE_THRESHOLD = 50_000;
 const FINANCIAL_INDEPENDENCE_MULTIPLE = 25;
 const ANNUAL_ISA_ALLOWANCE = 20_000;
-const ANNUAL_PENSION_ALLOWANCE = 60_000;
-const MINIMUM_PENSION_CONTRIBUTION_FOR_TAX_RELIEF = 3_600;
 
 const SCENARIO_RETURN_ADJUSTMENTS: Record<ScenarioType, number> = {
   conservative: -0.02,
@@ -328,11 +326,15 @@ function applyScenario(
   return effectiveAssumptions;
 }
 
-function calculateSpending(plan: RetirementPlan, age: number): number {
-  return plan.spending.buckets.reduce((total, bucket) => {
-    if (age < bucket.startAge || age > bucket.endAge) {
-      return total;
-    }
+function calculateSpendingBreakdown(
+  plan: RetirementPlan,
+  age: number,
+): { essential: number; discretionary: number; items: AnnualSpendingItem[] } {
+  return plan.spending.buckets.reduce(
+    (total, bucket) => {
+      if (age < bucket.startAge || age > bucket.endAge) {
+        return total;
+      }
 
       const yearsInflated = age - bucket.startAge;
       const categorySpending =
@@ -482,9 +484,7 @@ function sumAnnualIncome(
   return income.person1[field] + income.person2[field];
 }
 
-// Calculates mortgage balance and payment for one year
-// Applies lump sum overpayment (usually at start of year), then monthly payments and interest
-// Returns zero balance and pays off remainder if mortgage should end this year
+// Accrue monthly interest and payments, switching to the assumed rate at maturity.
 function calculateMortgageYear(
   mortgageBalance: number,
   plan: RetirementPlan,
@@ -789,7 +789,7 @@ function finaliseLedger(
   const openingBalances = ledgerBalances(opening, year.otherAssetsValue, openingMortgage);
   const closingBalances = year.closingBalances;
   const accountWithdrawals: AccountProjectionBreakdown = {
-    cash: year.withdrawals.cashWithdrawal,
+    cash: Math.max(year.withdrawals.cashWithdrawal, -year.accountNetContributions.cash),
     gia: year.withdrawals.giaWithdrawal,
     isa: year.withdrawals.isaWithdrawal,
     pension: year.withdrawals.pensionWithdrawal,
@@ -954,11 +954,7 @@ function calculateInvestmentGrowth(
   };
 }
 
-// Processes contributions to investment accounts in priority order
-// Respects annual allowances (ISA £20k, Pension £60k per person)
-// Calculates tax relief on pension contributions
-// Auto-optimizes remaining cashflow if enabled (e.g., prioritize higher-earning spouse for pension)
-// Returns updated balances, contribution breakdown, and tax impact
+// Fund mortgage overpayments from surplus income, then invest surplus and excess cash.
 function addContributions(
   balances: AccountBalances,
   plan: RetirementPlan,
@@ -972,229 +968,54 @@ function addContributions(
 } {
   const contributions = createZeroContributions();
   const updatedBalances = cloneAccountBalances(balances);
-  const currentPensionContributions = () => ({
-    person1: contributions.byPerson.person1.pensionContribution,
-    person2: contributions.byPerson.person2.pensionContribution,
-  });
-  const calculateContributionTaxes = () =>
-    calculatePersonTaxes(
-      plan,
-      taxYear,
-      annualIncome,
-      investmentIncome,
-      createZeroWithdrawals(),
-      0,
-      currentPensionContributions(),
-    );
-  let remainingCashflow = Math.max(0, availableCashflow);
-  let personTaxes = calculateContributionTaxes();
-  let tax = combineTaxes(personTaxes);
-  if ((!isWorking.person1 && !isWorking.person2) || remainingCashflow <= 0) {
-    return {
-      balances: updatedBalances,
-      contributions,
-      tax,
-      personTaxes,
-      cashNetContribution: remainingCashflow,
-    };
-  }
-
-  const scheduledByPerson: Record<
-    PersonKey,
-    { isa: number; pension: number }
-  > = {
-    person1: {
-      isa: isWorking.person1
-        ? plan.people.person1.assets.isa.monthlyContribution * MONTHS_PER_YEAR
-        : 0,
-      pension: isWorking.person1
-        ? plan.people.person1.assets.pension.monthlyContribution * MONTHS_PER_YEAR
-        : 0,
-    },
-    person2: {
-      isa: isWorking.person2
-        ? plan.people.person2.assets.isa.monthlyContribution * MONTHS_PER_YEAR
-        : 0,
-      pension: isWorking.person2
-        ? plan.people.person2.assets.pension.monthlyContribution * MONTHS_PER_YEAR
-        : 0,
-    },
-  };
-  const scheduledGiaContribution =
-    plan.assets.gia.monthlyContribution * MONTHS_PER_YEAR;
+  const positiveCashflow = Math.max(0, availableCashflow);
+  const surplusAfterReserve = Math.max(
+    0,
+    positiveCashflow -
+      Math.max(0, plan.taxSettings.minimumCashReserve - updatedBalances.cash),
+  );
+  const initialCashAvailable =
+    surplusAfterReserve +
+    Math.max(0, updatedBalances.cash - plan.taxSettings.minimumCashReserve);
+  let remainingCashflow = initialCashAvailable;
   const people: PersonKey[] =
     plan.personalDetails.householdType === "joint"
       ? ["person1", "person2"]
       : ["person1"];
-  const reserveTopUp = Math.min(
-    remainingCashflow,
-    Math.max(0, plan.taxSettings.minimumCashReserve - updatedBalances.cash),
+  const mortgageOverpayment = Math.min(
+    Math.max(0, mortgageBalance),
+    plan.mortgageConfiguration.annualMortgageOverpaymentTarget,
+    surplusAfterReserve,
   );
-  remainingCashflow -= reserveTopUp;
+  remainingCashflow -= mortgageOverpayment;
 
-  const addContribution = (
-    account: Exclude<AccountType, "cash">,
-    personKey: PersonKey | null,
-    requestedAmount: number,
-  ): number => {
-    if (requestedAmount <= MONEY_EPSILON || remainingCashflow <= MONEY_EPSILON) {
-      return 0;
-    }
-
-    let maximumAmount = requestedAmount;
-    if (account === "isa" && personKey !== null) {
-      maximumAmount = Math.min(
-        maximumAmount,
-        Math.max(
-          0,
-          ANNUAL_ISA_ALLOWANCE -
-            contributions.byPerson[personKey].isaContribution,
-        ),
-      );
-    } else if (account === "pension" && personKey !== null) {
-      const relevantEarnings =
-        annualIncome[personKey].salary + annualIncome[personKey].secondSalary;
-      const pensionLimit = Math.min(
-        ANNUAL_PENSION_ALLOWANCE,
-        relevantEarnings > 0
-          ? relevantEarnings
-          : MINIMUM_PENSION_CONTRIBUTION_FOR_TAX_RELIEF,
-      );
-      maximumAmount = Math.min(
-        maximumAmount,
-        Math.max(
-          0,
-          pensionLimit -
-            contributions.byPerson[personKey].pensionContribution,
-        ),
-      );
-    }
-    if (maximumAmount <= MONEY_EPSILON) {
-      return 0;
-    }
-
-    const taxCost = (amount: number): number => {
-      if (account !== "pension" || personKey === null) {
-        return amount;
-      }
-
-      contributions.byPerson[personKey].pensionContribution += amount;
-      const taxAfterContribution = combineTaxes(calculateContributionTaxes());
-      contributions.byPerson[personKey].pensionContribution -= amount;
-      const taxRelief = Math.max(0, tax.totalTax - taxAfterContribution.totalTax);
-      return amount - taxRelief;
-    };
-
-    let amount = maximumAmount;
-    if (taxCost(amount) > remainingCashflow) {
-      let low = 0;
-      let high = amount;
-      for (let iteration = 0; iteration < 48; iteration += 1) {
-        const midpoint = (low + high) / 2;
-        if (taxCost(midpoint) <= remainingCashflow) {
-          low = midpoint;
-        } else {
-          high = midpoint;
-        }
-      }
-      amount = low;
-    }
-    if (amount <= MONEY_EPSILON) {
-      return 0;
-    }
-
-    const previousTax = tax;
-    if (account === "isa" && personKey !== null) {
-      contributions.byPerson[personKey].isaContribution += amount;
-      updatedBalances.isa[personKey] += amount;
-      contributions.isaContribution += amount;
-    } else if (account === "pension" && personKey !== null) {
-      contributions.byPerson[personKey].pensionContribution += amount;
-      updatedBalances.pension[personKey] += amount;
-      contributions.pensionContribution += amount;
-    } else if (account === "gia") {
-      contributions.giaContribution += amount;
-      updatedBalances.gia += amount;
-      updatedBalances.giaCostBasis += amount;
-    }
-    personTaxes = calculateContributionTaxes();
-    tax = combineTaxes(personTaxes);
-    remainingCashflow = Math.max(
-      0,
-      remainingCashflow -
-        amount +
-        Math.max(0, previousTax.totalTax - tax.totalTax),
-    );
-    return amount;
-  };
-
-  const scheduledAmount = (
-    account: "isa" | "pension",
-    personKey: PersonKey,
-  ) => scheduledByPerson[personKey][account];
   for (const account of plan.taxSettings.accumulationPriority) {
     if (account === "gia") {
-      addContribution("gia", null, scheduledGiaContribution);
-      continue;
-    }
-    for (const personKey of people) {
-      addContribution(
-        account,
-        personKey,
-        scheduledAmount(account, personKey),
-      );
-    }
-  }
-
-  if (plan.taxSettings.optimiseTaxAutomatically) {
-    for (const account of plan.taxSettings.accumulationPriority) {
-      if (remainingCashflow <= MONEY_EPSILON || account === "cash") {
-        break;
-      }
-      if (account === "gia") {
-        addContribution("gia", null, remainingCashflow);
-        continue;
-      }
-      if (account === "isa") {
-        for (const personKey of people) {
-          addContribution("isa", personKey, remainingCashflow);
-        }
-        continue;
-      }
-      const pensionCandidates = [...people].sort((first, second) => {
-        const taxSavingFor = (personKey: PersonKey) => {
-          const currentTax = tax.totalTax;
-          contributions.byPerson[personKey].pensionContribution += 1;
-          const increasedTax = combineTaxes(calculateContributionTaxes()).totalTax;
-          contributions.byPerson[personKey].pensionContribution -= 1;
-          return currentTax - increasedTax;
-        };
-        return taxSavingFor(second) - taxSavingFor(first);
-      });
-      for (const personKey of pensionCandidates) {
-        addContribution("pension", personKey, remainingCashflow);
+      contributions.giaContribution += remainingCashflow;
+      updatedBalances.gia += remainingCashflow;
+      updatedBalances.giaCostBasis += remainingCashflow;
+      remainingCashflow = 0;
+    } else if (account === "isa") {
+      for (const personKey of people) {
+        const amount = Math.min(remainingCashflow, ANNUAL_ISA_ALLOWANCE);
+        contributions.byPerson[personKey].isaContribution += amount;
+        contributions.isaContribution += amount;
+        contributions.isaContributionFunding.cash += amount;
+        updatedBalances.isa[personKey] += amount;
+        remainingCashflow -= amount;
       }
     }
   }
-
-  const excessCashInvested = Math.max(
-    0,
-    balances.cash - plan.taxSettings.minimumCashReserve - excessCashRemaining,
-  );
 
   return {
     balances: updatedBalances,
     contributions,
-    tax,
-    personTaxes,
-    cashNetContribution: reserveTopUp + remainingCashflow,
+    cashNetContribution:
+      positiveCashflow - (initialCashAvailable - remainingCashflow),
+    mortgageOverpayment,
   };
 }
 
-// Withdraws funds from a specified account to meet spending/obligations
-// Respects minimum cash reserve; proportionally withdraws from both people's ISA/Pension
-// For GIA, tracks realized capital gains based on cost basis ratio
-// Returns amount that couldn't be withdrawn and capital gains realized
 function withdrawFromSource(
   source: WithdrawalSource,
   requestedAmount: number,
@@ -1378,8 +1199,18 @@ function cloneAccountBalances(balances: AccountBalances): AccountBalances {
   };
 }
 
-function getWithdrawalOrders(priority: AccountType[]): AccountType[][] {
-  const orders: AccountType[][] = [];
+function getWithdrawalOrders(
+  priority: AccountType[],
+  pensionStrategy: RetirementPlan["taxSettings"]["pensionStrategy"],
+): AccountType[][] {
+  const preferred = pensionStrategy === "exhaust-first"
+    ? [
+        ...priority.filter((account) => account === "cash"),
+        "pension" as const,
+        ...priority.filter((account) => account !== "pension" && account !== "cash"),
+      ]
+    : priority;
+  const permutations: AccountType[][] = [];
   const permute = (remaining: AccountType[], current: AccountType[]) => {
     if (remaining.length === 0) {
       permutations.push(current);
@@ -1595,7 +1426,7 @@ function evaluateWithdrawals(
 }
 
 // Builds income projection row for one person
-// Combines employment, investment, pension withdrawal, and capital gains income
+// Combines income sources and records realized capital gains separately.
 function createPersonProjectionIncome(
   income: AnnualIncome,
   interestIncome: number,
@@ -1640,28 +1471,52 @@ function simulateYear(
   openingMortgageBalance: number,
   remainingTaxFreeAllowance: Record<PersonKey, number>,
 ): ProjectionYear {
-  // Returns apply to opening balances; scheduled contributions are added at year-end.
-  // Calculate investment growth on opening balances
+  // Returns apply to opening balances; contributions are added at year-end.
   const growthResult = calculateInvestmentGrowth(openingBalances, assumptions);
   const balancesAfterGrowth = growthResult.balances;
-
-  // Calculate income components for this year
   const annualIncome = calculateAnnualIncome(
     plan,
     periodStartAge - plan.people.person1.income.currentAge,
   );
-
-  // Determine UK tax year for this projection year
   const taxYear =
     CURRENT_UK_TAX_YEAR +
     periodStartAge -
     plan.people.person1.income.currentAge;
+  const mortgageMaturityAge = Math.max(
+    plan.people.person1.income.currentAge,
+    plan.assets.mortgage.mortgageEndAge,
+  );
+  const isMortgageMaturityYear =
+    periodStartAge === mortgageMaturityAge &&
+    plan.mortgageConfiguration.endOfTermTreatment === "repay-from-gia";
+  const mortgageGIARepayment = isMortgageMaturityYear
+    ? Math.min(openingMortgageBalance, balancesAfterGrowth.gia)
+    : 0;
+  const mortgageGIACostBasisSold =
+    balancesAfterGrowth.gia > MONEY_EPSILON
+      ? balancesAfterGrowth.giaCostBasis *
+        (mortgageGIARepayment / balancesAfterGrowth.gia)
+      : 0;
+  const mortgageGIAGain = Math.max(
+    0,
+    mortgageGIARepayment - mortgageGIACostBasisSold,
+  );
+  balancesAfterGrowth.gia = Math.max(
+    0,
+    balancesAfterGrowth.gia - mortgageGIARepayment,
+  );
+  balancesAfterGrowth.giaCostBasis = Math.max(
+    0,
+    balancesAfterGrowth.giaCostBasis - mortgageGIACostBasisSold,
+  );
   const mortgageYear = calculateMortgageYear(
     openingMortgageBalance - mortgageGIARepayment,
     plan,
     periodStartAge,
   );
-  const spending = calculateSpending(plan, periodStartAge);
+  const spendingBreakdown = calculateSpendingBreakdown(plan, periodStartAge);
+  const spending =
+    spendingBreakdown.essential + spendingBreakdown.discretionary;
   const recurringIncome =
     sumAnnualIncome(annualIncome, "salary") +
     sumAnnualIncome(annualIncome, "secondSalary") +
@@ -1684,7 +1539,7 @@ function simulateYear(
   );
   const baseTax = combineTaxes(personTaxes);
 
-  // Calculate net cashflow: income - taxes - essential spending (spending + mortgage)
+  // Calculate net cashflow after tax, spending, and mortgage payments.
   const spendingAndMortgage = spending + mortgageYear.payment;
   const netCashflowBeforeWithdrawals =
     recurringIncome - baseTax.totalTax - spendingAndMortgage;
@@ -1701,7 +1556,7 @@ function simulateYear(
   let mortgageOverpayment = 0;
   let unpaidMortgagePayment = 0;
 
-  if (netCashflowBeforeWithdrawals > 0) {
+  if (netCashflowBeforeWithdrawals >= 0) {
     const contributionResult = addContributions(
       balancesAfterGrowth,
       plan,
@@ -1712,6 +1567,12 @@ function simulateYear(
     contributionBreakdown = contributionResult.contributions;
     cashNetContribution = contributionResult.cashNetContribution;
     balances.cash += cashNetContribution;
+    mortgageOverpayment = contributionResult.mortgageOverpayment;
+    mortgageYear.balance = Math.max(
+      0,
+      mortgageYear.balance - contributionResult.mortgageOverpayment,
+    );
+    mortgageYear.payment += contributionResult.mortgageOverpayment;
   } else if (netCashflowBeforeWithdrawals < 0) {
     const availableAssets =
       balancesAfterGrowth.cash +
@@ -2073,8 +1934,7 @@ function simulateYear(
 }
 
 // Finds the age at which financial independence is achieved (4% rule)
-// Financial independence = annual spending + mortgage × 25 can be covered by non-employment income
-// This assumes the 4% safe withdrawal rate from invested assets
+// Investable assets must cover 25 times the spending gap after non-employment income.
 function calculateFinancialIndependenceAge(
   plan: RetirementPlan,
   yearlyResults: ProjectionYear[],
@@ -2242,6 +2102,18 @@ export function calculateProjection(
     gia: plan.assets.gia.currentValue,
     giaCostBasis: plan.assets.gia.costBasis,
     cash: plan.assets.cash.currentValue,
+  };
+  const initialTaxFreeAllowance: Record<PersonKey, number> = {
+    person1: Math.max(
+      0,
+      STANDARD_PENSION_LUMP_SUM_ALLOWANCE -
+        plan.taxSettings.pensionTaxFreeCashAlreadyTaken.person1,
+    ),
+    person2: Math.max(
+      0,
+      STANDARD_PENSION_LUMP_SUM_ALLOWANCE -
+        plan.taxSettings.pensionTaxFreeCashAlreadyTaken.person2,
+    ),
   };
   const yearlyResults: ProjectionYear[] = [
     createSnapshot(

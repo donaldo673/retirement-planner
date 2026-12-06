@@ -1691,7 +1691,7 @@ test("surplus fills the ISA before the GIA without adding personal pension contr
 
 test("cash above the reserve is invested by accumulation priority", () => {
   const plan = createSampleRetirementPlan();
-  plan.personalDetails = {
+  plan.personalDetails = { ...plan.personalDetails,
     retirementAge: 66,
     lifeExpectancy: 67,
     householdType: "single",
@@ -1701,12 +1701,12 @@ test("cash above the reserve is invested by accumulation priority", () => {
   plan.people.person1.income.employment = {
     currentSalary: 0,
     annualSalaryGrowthRate: 0,
-    workUntilAge: 65,
   };
   plan.people.person1.income.secondEmployment = {
     currentSalary: 0,
     annualSalaryGrowthRate: 0,
     startAge: 65,
+    startAtRetirementAge: false,
     endAge: 65,
   };
   plan.people.person1.income.otherIncome = { rentalIncome: 0, otherIncome: 0 };
@@ -1715,6 +1715,7 @@ test("cash above the reserve is invested by accumulation priority", () => {
   plan.people.person1.assets.pension = {
     currentValue: 0,
     monthlyContribution: 0,
+    employerContributionPercent: 0,
   };
   plan.assets.gia = { currentValue: 0, costBasis: 0, monthlyContribution: 0 };
   plan.assets.cash.currentValue = 35_000;
@@ -1745,6 +1746,22 @@ test("cash above the reserve is invested by accumulation priority", () => {
   assert.equal(year.contributions.giaContribution, 5_000);
   assert.equal(year.cashValue, 10_000);
   assert.equal(year.accountNetContributions.cash, -25_000);
+  assert.equal(year.accountWithdrawals.cash, 25_000);
+  assert.equal(year.contributions.isaContributionFunding.cash, 20_000);
+  assert.equal(year.reconciliation.isReconciled, true);
+
+  plan.taxSettings.accumulationPriority = ["gia", "isa", "pension", "cash"];
+  const giaFirst = calculateProjection(plan).yearlyResults[1];
+  assert.equal(giaFirst.contributions.isaContribution, 0);
+  assert.equal(giaFirst.contributions.giaContribution, 25_000);
+  assert.equal(giaFirst.cashValue, 10_000);
+  assert.equal(giaFirst.giaCostBasis, 25_000);
+  assert.equal(giaFirst.reconciliation.isReconciled, true);
+
+  plan.assets.cash.currentValue = 5_000;
+  const belowReserve = calculateProjection(plan).yearlyResults[1];
+  assert.equal(belowReserve.contributions.giaContribution, 0);
+  assert.equal(belowReserve.cashValue, 5_000);
 });
 
 test("cash above reserve is used before GIA while the reserve is kept for last", () => {
